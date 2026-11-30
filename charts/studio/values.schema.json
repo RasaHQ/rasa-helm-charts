@@ -562,7 +562,7 @@
       }
     },
     "global": {
-      "description": "Global values passed to subcharts",
+      "description": "Values shared by every Studio workload",
       "type": "object",
       "properties": {
         "ingressHost": {
@@ -603,14 +603,105 @@
       "description": "Labels applied to all Studio pods",
       "type": "object"
     },
-    "rasa": {
-      "description": "Rasa Pro subchart configuration. See charts/rasa/values.yaml for all available options.",
+    "rasaPro": {
+      "description": "Rasa Pro combined builder service (/modelservice and /builderservice), rendered natively by this chart.",
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "enabled": {
-          "description": "Deploy the bundled Rasa Pro subchart, which runs the combined builder service (/modelservice and /builderservice).",
+          "description": "Deploy the Rasa Pro combined builder service.",
           "type": "boolean"
-        }
+        },
+        "replicaCount": {
+          "description": "0 (paused) or 1. The combined service is single-replica.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "license": {
+          "$ref": "#/definitions/secretRef"
+        },
+        "openaiApiKey": {
+          "$ref": "#/definitions/secretRef"
+        },
+        "env": {
+          "description": "Extra environment variables, appended after the chart-owned ones.",
+          "type": "array"
+        },
+        "envFrom": {
+          "description": "Extra envFrom sources for the Rasa Pro container.",
+          "type": "array"
+        },
+        "startupProbe": {
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            }
+          }
+        },
+        "initContainers": {
+          "description": "Init containers, rendered verbatim.",
+          "type": "array",
+          "items": {"type": "object"}
+        },
+        "extraContainers": {
+          "description": "Sidecar containers, rendered verbatim after the rasa-pro container.",
+          "type": "array",
+          "items": {"type": "object"}
+        },
+        "extraVolumes": {
+          "description": "Extra pod volumes, appended after the chart-owned ones.",
+          "type": "array",
+          "items": {"type": "object"}
+        },
+        "extraVolumeMounts": {
+          "description": "Extra volumeMounts for the rasa-pro container, appended after the chart-owned ones.",
+          "type": "array",
+          "items": {"type": "object"}
+        },
+        "ingress": {
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            }
+          }
+        },
+        "persistence": {
+          "type": "object",
+          "properties": {
+            "create": {
+              "type": "boolean"
+            },
+            "storageClassName": {
+              "description": "Required when create is true; enforced by the template.",
+              "type": ["string", "null"]
+            },
+            "emptyDir": {
+              "type": "object",
+              "properties": {
+                "sizeLimit": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "image": {"type": "object"},
+        "service": {"type": "object"},
+        "serviceAccount": {"type": "object"},
+        "automountServiceAccountToken": {"type": "boolean"},
+        "podAnnotations": {"type": "object"},
+        "podSecurityContext": {"type": "object"},
+        "securityContext": {"type": "object"},
+        "livenessProbe": {"type": "object"},
+        "readinessProbe": {"type": "object"},
+        "resources": {"type": "object"},
+        "terminationGracePeriodSeconds": {"type": ["integer", "null"]},
+        "nodeSelector": {"type": "object"},
+        "tolerations": {"type": "array"},
+        "affinity": {"type": "object"}
       }
     }
   }

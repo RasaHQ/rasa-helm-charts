@@ -1,4 +1,3 @@
-{{- include "studio.rasa.validate" . -}}
 {{- include "studio.eventIngestion.validate" . -}}
 {{- include "studio.requiredValues.validate" . -}}
 {{- $mode := include "studio.eventIngestion.mode" . -}}

@@ -134,8 +134,7 @@ Return annotations for ingress, combining global and per-service annotations for
 {{- $global := dig "ingressAnnotations" (dict) (.Values.global | default dict) | default dict | deepCopy }}
 {{- $additional := .Values.app.ingress.extraAnnotations | default dict | deepCopy }}
 {{- /* Component wins on key conflicts: global.ingressAnnotations is a baseline
-       applied to every ingress, per-ingress annotations are local exceptions.
-       Mirrors the rasa subchart ingress, which does merge (component) (global). */ -}}
+       applied to every ingress, per-ingress annotations are local exceptions. */ -}}
 {{- $annotations := merge $additional $global -}}
 {{- if $annotations -}}
 annotations:
@@ -234,6 +233,25 @@ tolerations:
 
 
 {{/*
+Rasa Pro pod scheduling configuration: each rasaPro.* key wins, else the
+config.* default. Whole-key replacement, never merged.
+*/}}
+{{- define "studio.rasaPro.scheduling" -}}
+{{- with (.Values.rasaPro.nodeSelector | default .Values.config.nodeSelector) }}
+nodeSelector:
+  {{- toYaml . | nindent 2 }}
+{{- end }}
+{{- with (.Values.rasaPro.affinity | default .Values.config.affinity) }}
+affinity:
+  {{- toYaml . | nindent 2 }}
+{{- end }}
+{{- with (.Values.rasaPro.tolerations | default .Values.config.tolerations) }}
+tolerations:
+  {{- toYaml . | nindent 2 }}
+{{- end }}
+{{- end }}
+
+{{/*
 Studio App migration pod scheduling configuration
 */}}
 {{- define "studio.app.migration.scheduling" -}}
@@ -261,54 +279,158 @@ tolerations:
 {{- end }}
 
 {{/*
-Resolve the model service ingress host
+Rasa Pro fullname: <studio.fullname>-rasa-pro
 */}}
-{{- define "studio.modelServiceHost" -}}
-{{- $ingress := dig "ingress" (dict) (.Values.rasa | default dict) -}}
-{{- $firstHost := dig "host" "" (($ingress.hosts | default list | first) | default dict) -}}
+{{- define "studio.rasaPro.fullname" -}}
+{{- printf "%s-rasa-pro" (include "studio.fullname" .) -}}
+{{- end -}}
+
+{{/*
+Selector labels for Rasa Pro
+*/}}
+{{- define "studio.rasaPro.selectorLabels" -}}
+{{ include "studio.selectorLabels" . }}
+app.kubernetes.io/component: rasa-pro
+{{- end -}}
+
+{{/*
+Name of the Rasa Pro service account
+*/}}
+{{- define "studio.rasaPro.serviceAccountName" -}}
+{{- if .Values.rasaPro.serviceAccount.name -}}
+{{- .Values.rasaPro.serviceAccount.name -}}
+{{- else if .Values.rasaPro.serviceAccount.create -}}
+{{- include "studio.rasaPro.fullname" . -}}
+{{- else -}}
+default
+{{- end -}}
+{{- end -}}
+
+{{/*
+Name of the Rasa Pro model-data PersistentVolumeClaim.
+Keep this name: a new one creates an empty claim and leaves the stored models behind.
+*/}}
+{{- define "studio.rasaPro.pvcName" -}}
+{{- printf "rasa-pro-data-pvc-%s" .Release.Namespace -}}
+{{- end -}}
+
+{{/*
+Resolve the Rasa Pro ingress host. Same precedence as the Studio App:
+global.ingressHost, else rasaPro.ingress.hostName, else empty.
+*/}}
+{{- define "studio.rasaPro.host" -}}
 {{- $globalHost := dig "ingressHost" "" (.Values.global | default dict) -}}
 {{- if $globalHost -}}
-{{- /* Precedence mirrors the rasa subchart ingress exactly
-       (global.ingressHost | default hosts[*].host), so the derived URL
-       always matches the host actually served. */ -}}
 {{- $globalHost -}}
-{{- else if $firstHost -}}
-{{- $firstHost -}}
+{{- else if .Values.rasaPro.ingress.hostName -}}
+{{- .Values.rasaPro.ingress.hostName -}}
 {{- end -}}
 {{- end -}}
 
 {{/*
-Combined builder service base URL (scheme + host) for window.MS_API_URL. The
-ingress paths /modelservice and /builderservice are fixed.
+Rasa Pro public base URL (scheme + host). Callers append /modelservice or
+/builderservice, both fixed by the ingress.
 */}}
-{{- define "studio.modelServiceBaseUrl" -}}
-{{- printf "%s://%s" .Values.config.connectionType (include "studio.modelServiceHost" .) -}}
+{{- define "studio.rasaPro.publicUrl" -}}
+{{- printf "%s://%s" .Values.config.connectionType (include "studio.rasaPro.host" .) -}}
 {{- end -}}
 
 {{/*
-Model service URL for RASA_MODEL_SERVER_BASE_URL.
+Annotations for the Rasa Pro ingress. The component wins over
+global.ingressAnnotations on key conflicts, as for the Studio App.
 */}}
-{{- define "studio.modelServiceUrl" -}}
-{{- printf "%s/modelservice" (include "studio.modelServiceBaseUrl" .) -}}
+{{- define "studio.rasaPro.ingress.annotations" -}}
+{{- $global := dig "ingressAnnotations" (dict) (.Values.global | default dict) | default dict | deepCopy }}
+{{- $additional := .Values.rasaPro.ingress.extraAnnotations | default dict | deepCopy }}
+{{- $annotations := merge $additional $global -}}
+{{- if $annotations -}}
+annotations:
+  {{- toYaml $annotations | nindent 2 }}
+{{- end -}}
+{{- end }}
+
+{{/*
+Chart-owned Rasa Pro variables and the rasaPro value that sets each. The single
+list behind both studio.rasaPro.env and studio.rasaPro.validate.
+*/}}
+{{- define "studio.rasaPro.ownedEnv" -}}
+- name: RASA_LICENSE
+  values: license
+- name: OPENAI_API_KEY
+  values: openaiApiKey
 {{- end -}}
 
 {{/*
-Builder URL for window.COPILOT_API_URL. The web client appends /api itself.
+Derived Rasa Pro variables. Unlike the owned ones, rasaPro.env may override
+each: a user entry with the same name replaces the chart's.
 */}}
-{{- define "studio.builderServiceUrl" -}}
-{{- printf "%s/builderservice" (include "studio.modelServiceBaseUrl" .) -}}
+{{- define "studio.rasaPro.derivedEnv" -}}
+- name: RASA_MODEL_SERVER_BASE_URL
+  value: {{ printf "%s/modelservice" (include "studio.rasaPro.publicUrl" .) | quote }}
+- name: CORS_ORIGINS
+  value: {{ include "studio.webClientUrl" . | quote }}
+- name: STUDIO_AUTH_URL
+  value: {{ printf "http://%s-app:%v" (include "studio.fullname" .) .Values.app.service.port | quote }}
 {{- end -}}
 
 {{/*
-Guard against `rasa: null`. Nulling the key deletes it, which breaks the
-subchart condition (rasa.enabled) and silently re-enables the Rasa Pro
-subchart with its default values. After coalescing, .Values.rasa is
-re-populated from the subchart's own defaults, which never define `enabled`
-— so a missing `enabled` key is the reliable signal of a nulled block.
+Chart-owned Rasa Pro environment, then derived variables rasaPro.env does not
+override, then rasaPro.env.
 */}}
-{{- define "studio.rasa.validate" -}}
-{{- if not (hasKey (.Values.rasa | default dict) "enabled") -}}
-{{- fail "rasa.enabled is not set — was `rasa: null` used? Nulling the key deletes it and re-enables the Rasa Pro subchart with default values. Disable it with `rasa.enabled: false` instead" -}}
+{{- define "studio.rasaPro.env" -}}
+{{- range (include "studio.rasaPro.ownedEnv" . | fromYamlArray) }}
+{{- $ref := index $.Values.rasaPro .values }}
+- name: {{ .name }}
+  valueFrom:
+    secretKeyRef:
+      name: {{ $ref.secretName | quote }}
+      key: {{ $ref.secretKey | quote }}
+{{- end }}
+{{- $userNames := list }}
+{{- range (.Values.rasaPro.env | default list) }}
+{{- $userNames = append $userNames .name }}
+{{- end }}
+{{- range (include "studio.rasaPro.derivedEnv" . | fromYamlArray) }}
+{{- if not (has .name $userNames) }}
+- name: {{ .name }}
+  value: {{ .value | quote }}
+{{- end }}
+{{- end }}
+{{- with .Values.rasaPro.env }}
+{{ include "studio.envList" . }}
+{{- end }}
+{{- end -}}
+
+{{/*
+Validate rasaPro values. Every template that reads .Values.rasaPro includes
+this first, so a stale `rasa:` key or a missing `rasaPro` map fails with a
+readable message whichever template renders first. The replica and env checks
+only apply when rasaPro.enabled: the combined service is single-replica, and
+rasaPro.env must not re-declare a chart-owned variable (duplicate names break
+server-side apply and are ambiguous).
+*/}}
+{{- define "studio.rasaPro.validate" -}}
+{{- if hasKey .Values "rasa" -}}
+{{- fail "`rasa:` was replaced by `rasaPro:` in chart 3.0.0. Rasa Pro is now part of this chart, not a subchart. Move your settings using the key table in MIGRATION.md, \"Rasa Pro is part of this chart\"." -}}
+{{- end -}}
+{{- /* Helm drops a null key when coalescing, so `rasaPro: null` arrives as a missing key. */ -}}
+{{- if not (kindIs "map" .Values.rasaPro) -}}
+{{- fail "rasaPro must be a map. It is missing or null: do not set `rasaPro: null`, use `rasaPro.enabled: false` to turn Rasa Pro off" -}}
+{{- end -}}
+{{- if .Values.rasaPro.enabled -}}
+{{- $replicas := .Values.rasaPro.replicaCount -}}
+{{- if not (has (int $replicas) (list 0 1)) -}}
+{{- fail (printf "rasaPro.replicaCount is %v, must be 0 or 1. The combined builder service is single-replica (Recreate strategy, ReadWriteOnce volume)" $replicas) -}}
+{{- end -}}
+{{- $owned := include "studio.rasaPro.ownedEnv" . | fromYamlArray -}}
+{{- range (.Values.rasaPro.env | default list) -}}
+{{- $name := .name -}}
+{{- range $owned -}}
+{{- if eq .name $name -}}
+{{- fail (printf "rasaPro.env declares %s, which the chart sets itself. Set it with rasaPro.%s instead" $name .values) -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
 {{- end -}}
 {{- end -}}
 
@@ -324,26 +446,6 @@ fully successful install with a broken release.
 {{- $db := .Values.config.database -}}
 {{- if and (ne ($db.useAwsIamAuth | toString) "true") (not $db.password) -}}
 {{- fail "config.database.password is required unless config.database.useAwsIamAuth is \"true\" — set config.database.password.secretName and .secretKey, or enable IAM auth" -}}
-{{- end -}}
-{{- if .Values.rasa.enabled -}}
-{{- $declared := list -}}
-{{- range (.Values.rasa.overrideEnv | default list) -}}
-{{- $declared = append $declared .name -}}
-{{- end -}}
-{{- /* Each entry is a list of names that satisfy the requirement. The licence
-       has two: RASA_LICENSE is canonical, RASA_PRO_LICENSE is the legacy name
-       rasa still reads, and real consumers use it. */ -}}
-{{- range $accepted := list (list "RASA_LICENSE" "RASA_PRO_LICENSE") (list "OPENAI_API_KEY") -}}
-{{- $found := false -}}
-{{- range $name := $accepted -}}
-{{- if has $name $declared -}}
-{{- $found = true -}}
-{{- end -}}
-{{- end -}}
-{{- if not $found -}}
-{{- fail (printf "rasa.enabled is true but rasa.overrideEnv declares no %s entry. rasa.overrideEnv replaces the chart default list wholesale, which drops the combined builder service credentials — re-declare the defaults from values.yaml, or set rasa.enabled: false" (join " or " $accepted)) -}}
-{{- end -}}
-{{- end -}}
 {{- end -}}
 {{- end -}}
 
@@ -415,9 +517,8 @@ Resolve the Studio App ingress host.
 {{- define "studio.appHost" -}}
 {{- $globalHost := dig "ingressHost" "" (.Values.global | default dict) -}}
 {{- if $globalHost -}}
-{{- /* global.ingressHost means "one host for everything" — it wins for the
-       same reason it wins in the rasa subchart ingress (global | default
-       .host): the URL must match the host actually served. */ -}}
+{{- /* global.ingressHost means "one host for everything", so it wins: the
+       derived URLs must match the host actually served. */ -}}
 {{- $globalHost -}}
 {{- else if .Values.app.ingress.hostName -}}
 {{- .Values.app.ingress.hostName -}}

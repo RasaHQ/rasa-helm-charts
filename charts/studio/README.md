@@ -2,7 +2,7 @@
 
 A Rasa Studio Helm chart for Kubernetes
 
-![Version: 3.0.0-rc.69](https://img.shields.io/badge/Version-3.0.0--rc.69-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square)
+![Version: 3.0.0-rc.72](https://img.shields.io/badge/Version-3.0.0--rc.72-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square)
 
 ## Architecture
 
@@ -12,7 +12,7 @@ The Studio chart deploys a unified Studio image. The app serves both the API and
 |-----------|-------------|--------------|--------|
 | **app** | Studio API server and web client — handles business logic and data persistence with Better Auth | `/api` and `/` | always on |
 | **event-ingestion** | Kafka consumer that writes conversation events to the database | internal | `eventIngestion.mode` (`colocated`, `separate`, or `disabled`) |
-| **rasa** | Rasa Pro combined service: the model service and the builder that powers Copilot, in one pod (OCI subchart dependency) | `/modelservice` and `/builderservice` | `rasa.enabled` (default: `true`) |
+| **rasa-pro** | Rasa Pro combined service: the model service and the builder that powers Copilot, in one pod (rendered by this chart) | `/modelservice` and `/builderservice` | `rasaPro.enabled` (default: `true`) |
 
 ## Prerequisites
 
@@ -24,15 +24,7 @@ The Studio chart deploys a unified Studio image. The app serves both the API and
 
 ## Before You Install
 
-### 1. Build chart dependencies
-
-The Rasa Pro server is bundled as an OCI subchart. Before installing, fetch it:
-
-```console
-$ helm dependency build ./charts/studio
-```
-
-### 2. Create the `studio-secrets` Secret
+### 1. Create the `studio-secrets` Secret
 
 All components read credentials from a single Kubernetes Secret named `studio-secrets` by default.
 A ready-made template is included at the chart root:
@@ -70,7 +62,7 @@ You can install the chart from either the OCI registry or the GitHub Helm reposi
 To install the chart with the release name `my-release`:
 
 ```console
-$ helm install my-release oci://europe-west3-docker.pkg.dev/rasa-releases/helm-charts/studio --version 3.0.0-rc.69
+$ helm install my-release oci://europe-west3-docker.pkg.dev/rasa-releases/helm-charts/studio --version 3.0.0-rc.72
 ```
 
 ### Option 2: Install from GitHub Helm Repository
@@ -85,7 +77,7 @@ $ helm repo update
 Then install the chart:
 
 ```console
-$ helm install my-release rasa/studio --version 3.0.0-rc.69
+$ helm install my-release rasa/studio --version 3.0.0-rc.72
 ```
 
 ## Quick Start
@@ -110,7 +102,6 @@ app:
 ```
 
 ```console
-$ helm dependency build ./charts/studio
 $ helm install my-release rasa/studio -f values.yaml
 ```
 
@@ -138,13 +129,13 @@ You can pull the chart from either source:
 ### From OCI Registry:
 
 ```console
-$ helm pull oci://europe-west3-docker.pkg.dev/rasa-releases/helm-charts/studio --version 3.0.0-rc.69
+$ helm pull oci://europe-west3-docker.pkg.dev/rasa-releases/helm-charts/studio --version 3.0.0-rc.72
 ```
 
 ### From GitHub Helm Repository:
 
 ```console
-$ helm pull rasa/studio --version 3.0.0-rc.69
+$ helm pull rasa/studio --version 3.0.0-rc.72
 ```
 
 ## General Configuration
@@ -201,25 +192,21 @@ configure hosts individually:
 app:
   ingress:
     hostName: studio.example.com         # Studio app
-rasa:
+rasaPro:
   ingress:
-    hosts:
-      - host: models.example.com         # model service and builder
-        paths:
-          - path: /modelservice
-            pathType: Prefix
-          - path: /builderservice
-            pathType: Prefix
+    hostName: models.example.com         # model service and builder
 ```
 
-A list in a values file replaces the chart's list, so a `hosts` entry has to
-repeat both paths exactly as shown. The paths are fixed.
+The ingress paths (`/modelservice` and `/builderservice`) are fixed by the chart.
 
 Host resolution is two-level: `global.ingressHost` wins when set; otherwise
 each ingress uses its own host (`app.ingress.hostName`,
-`rasa.ingress.hosts[0].host`). No host value
-is enforced by the schema — an install without any host renders empty
-(match-all) ingress rules and relative browser URLs.
+`rasaPro.ingress.hostName`). The Rasa Pro ingress
+fails the render when it is enabled and no host resolves, because a hostless
+ingress would match every hostname and expose the builder routes, which have no
+login check. Set a host, or set `rasaPro.ingress.enabled=false`. The Studio app
+ingress without a host still renders empty (match-all) rules and relative
+browser URLs.
 
 ## Database Configuration
 
@@ -299,36 +286,35 @@ config:
 
 **Note:** When `useAwsIamAuth` is set to `"true"`, the password field is not required as authentication is handled via IAM.
 
-## Chart Dependencies — Rasa Pro
+## Rasa Pro
 
-Studio bundles the [Rasa Pro Helm chart](https://helm.rasa.com) as an optional OCI subchart:
+Studio renders Rasa Pro itself, as the `rasaPro` workload. There is no subchart
+to fetch. It is on by default:
 
 ```yaml
-rasa:
+rasaPro:
   enabled: true
 ```
 
-When `rasa.enabled: true`, the bundled Rasa Pro is pre-configured to:
+When `rasaPro.enabled: true`, the chart configures Rasa Pro to:
 - Start the combined builder service, `python -m rasa.combined_builder_service`, on port `8000`
-- Read the license and OpenAI API key from `studio-secrets`
+- Read the license and OpenAI API key from `studio-secrets` (`rasaPro.license`, `rasaPro.openaiApiKey`)
 - Expose the model server at `/modelservice` and the builder at `/builderservice` on the shared ingress host
-- Use `/modelservice` for liveness and readiness probes on port `8000`
-- Inject `RASA_MODEL_SERVER_BASE_URL` and `CORS_ORIGINS` via the `shared-environment` ConfigMap, derived from `config.connectionType`, the ingress host, and `/modelservice`
-- Inject `STUDIO_AUTH_URL` (in-cluster Studio app service URL) via the same ConfigMap, so the model service can introspect Studio sessions for authentication
+- Use `/modelservice/health` for the startup, liveness and readiness probes on port `8000`
+- Set `RASA_MODEL_SERVER_BASE_URL` and `CORS_ORIGINS` in the container env, derived from `config.connectionType`, the ingress host, and `/modelservice`
+- Set `STUDIO_AUTH_URL` (in-cluster Studio app service URL) the same way, so the model service can introspect Studio sessions for authentication
 - Set `window.MS_API_URL` on the web client to the model service external host (without the ingress path prefix)
 - Set `window.COPILOT_API_URL` on the web client to the same host plus `/builderservice`
-- Run one replica with a `Recreate` update strategy
-- Use service name `rasapro` (hardcoded via `fullnameOverride`) — this is the hostname the app uses internally
+- Run one replica with a `Recreate` update strategy. `rasaPro.replicaCount` must be `0` (paused) or `1`; any other value fails the render
 
-> **Note:** the subchart is `rasa` 3.0.0, which puts deployment settings at its own
-> root rather than under a nested `rasa` key — so these are `rasa.image`,
-> `rasa.resources`, `rasa.ingress`, and `rasa.rasa.*` holds only Rasa's own config
-> (`port`, `mountDefaultConfigmap`). Old paths are ignored, not rejected. Upgrading an
-> existing release also needs the Rasa Deployment deleted first, because its selector
-> changed and Kubernetes treats that field as immutable:
-> `kubectl delete deployment rasapro -n <namespace>`.
+Every object is named `<fullname>-rasa-pro`, for example `my-release-studio-rasa-pro`.
+The PersistentVolumeClaim keeps its name, `rasa-pro-data-pvc-<namespace>`.
 
-When `rasa.enabled: false` and the combined builder service runs elsewhere, set both **browser** URLs via the web client ConfigMap (the Studio API process does not read them):
+> **Note:** the `rasa:` values key from 2.x and 3.0.0 release candidates was replaced
+> by `rasaPro:`. A leftover `rasa:` block fails the render with a pointer to the
+> key table in [MIGRATION.md](MIGRATION.md).
+
+When `rasaPro.enabled: false` and the combined builder service runs elsewhere, set both **browser** URLs via the web client ConfigMap (the Studio API process does not read them):
 
 ```yaml
 app:
@@ -356,24 +342,26 @@ and evaluate agents. They are served by the same combined builder service as
 - **Web client.** `window.COPILOT_API_URL` is the model service host plus
   `/builderservice`; the web client adds `/api` itself. Set
   `app.webClient.config.COPILOT_API_URL` to override it.
-- **A host is needed.** With neither `global.ingressHost` nor
-  `rasa.ingress.hosts[0].host` set, `window.COPILOT_API_URL` and
+- **A host is needed.** With the Rasa Pro ingress enabled, the render fails
+  unless `global.ingressHost` or `rasaPro.ingress.hostName` is set. With the
+  ingress disabled and neither set, `window.COPILOT_API_URL` and
   `window.MS_API_URL` are both empty.
 - **No catch-all path.** Never add `/` to the model service ingress. The
   combined service also serves `/webhooks/...`, `/inspector.io` and
   `/swagger...` at the root, with no login check.
 - **Storage.** The builder keeps one git repository per agent and the Copilot
-  history under `/app/working-data`. Without a volume a pod restart
-  loses them, so turn on `rasa.persistence` — see [Model Storage](#model-storage).
+  history under `/app/working-data`, an `emptyDir` by default. That survives a
+  container restart but not a pod replacement (such as a `helm upgrade`), so
+  turn on `rasaPro.persistence` — see [Model Storage](#model-storage).
 - **Environment.** The builder has no settings of its own. It reads the licence
   and model key the model service already has, and the browser calls it
-  directly, so `CORS_ORIGINS` from the `shared-environment` ConfigMap applies to
+  directly, so the chart's `CORS_ORIGINS` applies to
   it too. Keep `STUDIO_AUTH_URL` set: without it every protected model service
   route answers 503, and Copilot cannot train or deploy.
 
 ### Rasa Pro Model Service Environment Variables
 
-The following environment variables can be configured on the Rasa Pro model server container via `rasa.overrideEnv`:
+The following environment variables can be configured on the Rasa Pro model server container via `rasaPro.env`:
 
 | Variable | Description | Default |
 |----------|-------------|---------|
@@ -381,24 +369,12 @@ The following environment variables can be configured on the Rasa Pro model serv
 | `MAX_PARALLEL_BOT_RUNS` | Maximum number of parallel bot conversations the model service will handle simultaneously | `10` |
 | `RASA_REMOTE_STORAGE` | Cloud storage backend where trained models are uploaded — `aws`, `gcs` or `azure`. Unset means models stay on local disk. See [Model Storage](#model-storage). | `None` |
 
-`rasa.overrideEnv` **replaces** the chart's list rather than adding to it, and that list is the only thing wiring the licence and `OPENAI_API_KEY` into the model service — so re-declare both alongside your additions. Omitting them is refused at install time.
+`rasaPro.env` is **appended** after the two variables the chart sets itself: `RASA_LICENSE` (from `rasaPro.license`) and `OPENAI_API_KEY` (from `rasaPro.openaiApiKey`). Re-declaring either of those in `rasaPro.env` fails the render. To source them from a different Secret, change `rasaPro.license` / `rasaPro.openaiApiKey`.
 
 ```yaml
-rasa:
+rasaPro:
   enabled: true
-  overrideEnv:
-    # Chart defaults — keep these, or the model service starts with no licence.
-    - name: RASA_LICENSE
-      valueFrom:
-        secretKeyRef:
-          name: studio-secrets
-          key: RASA_PRO_LICENSE_SECRET_KEY
-    - name: OPENAI_API_KEY
-      valueFrom:
-        secretKeyRef:
-          name: studio-secrets
-          key: OPENAI_API_KEY_SECRET_KEY
-    # Your additions:
+  env:
     - name: MAX_PARALLEL_TRAININGS
       value: "5"
     - name: MAX_PARALLEL_BOT_RUNS
@@ -407,7 +383,16 @@ rasa:
       value: "aws"
 ```
 
-> **Note:** `rasa.extraEnv` does not work here. The subchart reads `extraEnv` only when `overrideEnv` is unset, and this chart sets `overrideEnv` by default. `rasa.rasa.overrideEnv` does nothing either — `overrideEnv` sits at the subchart root, so it is `rasa.overrideEnv`.
+`rasaPro.envFrom` adds `envFrom` sources. To override `RASA_MODEL_SERVER_BASE_URL`, `CORS_ORIGINS` or `STUDIO_AUTH_URL`, set the same name in `rasaPro.env`: it replaces the chart's entry. `envFrom` cannot override them, because container `env` always wins over `envFrom`.
+
+### Init and extra containers
+
+`rasaPro.initContainers`, `rasaPro.extraContainers`, `rasaPro.extraVolumes` and
+`rasaPro.extraVolumeMounts` are rendered verbatim into the pod. Under the
+restricted Pod Security Standard (the chart's default) every container you add
+must set its own `securityContext` (`runAsNonRoot`, `allowPrivilegeEscalation:
+false`, drop `ALL` capabilities, `seccompProfile: RuntimeDefault`), or admission
+rejects the pod. See `ci/rasa-pro-sidecar-values.yaml` for a working example.
 
 ### Studio App Model Service Environment Variables
 
@@ -435,16 +420,21 @@ app:
 ## Model Storage
 
 The model service writes trained models to `/app/working-data` inside its
-container. By default the chart provides **no** storage for that path, so models
-live on the container filesystem and are lost whenever the pod restarts — which
-includes every `helm upgrade`.
+container. By default the chart mounts an `emptyDir` there. It survives
+container restarts, but is lost when the pod is replaced: every `helm upgrade`
+that changes the pod, rescheduling, or node loss.
+
+The `emptyDir` has no size cap by default, so it can fill the node's disk and
+get the pod evicted. Set `rasaPro.persistence.emptyDir.sizeLimit` (for example
+`10Gi`) to cap it. If you mount your own volume at `/app/working-data` through
+`rasaPro.extraVolumeMounts`, the chart adds no `emptyDir`.
 
 Pick one of the two options below before going to production:
 
-| Option | Survives restart | Survives node loss | Good for |
+| Option | Survives container restart | Survives pod replacement | Good for |
 |--------|------------------|--------------------|----------|
-| Nothing (default) | ❌ | ❌ | Trying Studio out; retraining is cheap |
-| `rasa.persistence` — a PersistentVolumeClaim | ✅ | depends on the StorageClass | Single-cluster installs |
+| `emptyDir` (default) | ✅ | ❌ | Trying Studio out; retraining is cheap |
+| `rasaPro.persistence` — a PersistentVolumeClaim | ✅ | depends on the StorageClass | Single-cluster installs |
 | `RASA_REMOTE_STORAGE` — object storage | ✅ | ✅ | Production, multi-cluster, disaster recovery |
 
 The two are not exclusive. Remote storage alone is enough; a PVC on top only
@@ -453,7 +443,7 @@ saves a re-download.
 ### Option 1 — PersistentVolumeClaim
 
 ```yaml
-rasa:
+rasaPro:
   persistence:
     create: true
     storageClassName: "gp3"   # required once create is true
@@ -465,10 +455,10 @@ mounts it at `/app/working-data`.
 
 | Value | Default | Description |
 |-------|---------|-------------|
-| `rasa.persistence.create` | `false` | Create the claim and mount it. |
-| `rasa.persistence.storageClassName` | _unset_ | **Required when `create` is true** — the schema rejects an unset value. Use `""` to bind a classless PersistentVolume. |
-| `rasa.persistence.storageRequests` | `1Gi` | Size requested by the claim. |
-| `rasa.podSecurityContext.fsGroup` | `1001` | Group that owns the mounted volume. Must match the image's uid or the model service cannot write. |
+| `rasaPro.persistence.create` | `false` | Create the claim and mount it instead of the default `emptyDir`. |
+| `rasaPro.persistence.storageClassName` | _unset_ | **Required when `create` is true** — the render fails without it. Use `""` to bind a classless PersistentVolume. |
+| `rasaPro.persistence.storageRequests` | `1Gi` | Size requested by the claim. |
+| `rasaPro.podSecurityContext.fsGroup` | `1001` | Group that owns the mounted volume. Must match the image's uid or the model service cannot write. |
 
 Constraints worth knowing before you enable it:
 
@@ -491,10 +481,8 @@ Constraints worth knowing before you enable it:
 Set `RASA_REMOTE_STORAGE` to `aws`, `gcs` or `azure` and the model service
 uploads every trained model to that bucket and downloads it back on demand.
 
-> **All of these go in `rasa.overrideEnv`, not `rasa.extraEnv`.** That list
-> *replaces* the chart's generated environment, and the generated list is the
-> only thing wiring `RASA_LICENSE` and `OPENAI_API_KEY` into the model service —
-> so re-declare both in every example below. See
+> **All of these go in `rasaPro.env`.** It is appended after the chart-owned
+> `RASA_LICENSE` and `OPENAI_API_KEY`, so there is nothing to re-declare. See
 > [Rasa Pro Model Service Environment Variables](#rasa-pro-model-service-environment-variables).
 
 > **Never use `value:` for a credential.** Anything inlined there is stored in
@@ -518,22 +506,12 @@ Then pick **one** authentication mode.
 model service's ServiceAccount; no AWS credentials go anywhere near the chart:
 
 ```yaml
-rasa:
+rasaPro:
   serviceAccount:
     create: true
     annotations:
       eks.amazonaws.com/role-arn: "arn:aws:iam::<account-id>:role/<role-name>"
-  overrideEnv:
-    - name: RASA_LICENSE
-      valueFrom:
-        secretKeyRef:
-          name: studio-secrets
-          key: RASA_PRO_LICENSE_SECRET_KEY
-    - name: OPENAI_API_KEY
-      valueFrom:
-        secretKeyRef:
-          name: studio-secrets
-          key: OPENAI_API_KEY_SECRET_KEY
+  env:
     - name: RASA_REMOTE_STORAGE
       value: "aws"
     - name: BUCKET_NAME
@@ -547,7 +525,7 @@ The EKS pod identity webhook sees that annotation and injects `AWS_ROLE_ARN`,
 container, along with the projected token volume. **Do not set those three
 yourself** — the webhook owns them.
 
-> **Note:** the subchart sets `automountServiceAccountToken: false`. That does
+> **Note:** the chart sets `rasaPro.automountServiceAccountToken: false`. That does
 > not break IRSA. The webhook mounts its own `aws-iam-token` projected volume,
 > which is independent of the Kubernetes API token.
 
@@ -567,9 +545,8 @@ self-managed cluster with an external OIDC provider, for example):
 credentials are long-lived and must be rotated by hand.
 
 ```yaml
-rasa:
-  overrideEnv:
-    # ... RASA_LICENSE and OPENAI_API_KEY as above ...
+rasaPro:
+  env:
     - name: RASA_REMOTE_STORAGE
       value: "aws"
     - name: BUCKET_NAME
@@ -600,13 +577,12 @@ rasa:
 Kubernetes one and set no credentials at all:
 
 ```yaml
-rasa:
+rasaPro:
   serviceAccount:
     create: true
     annotations:
       iam.gke.io/gcp-service-account: "studio-models@<project>.iam.gserviceaccount.com"
-  overrideEnv:
-    # ... RASA_LICENSE and OPENAI_API_KEY as above ...
+  env:
     - name: RASA_REMOTE_STORAGE
       value: "gcs"
     - name: BUCKET_NAME
@@ -621,7 +597,7 @@ $ kubectl create secret generic studio-gcs-key --from-file=key.json=./sa-key.jso
 ```
 
 ```yaml
-rasa:
+rasaPro:
   extraVolumes:
     - name: gcs-key
       secret:
@@ -630,8 +606,7 @@ rasa:
     - name: gcs-key
       mountPath: /var/secrets/gcs
       readOnly: true
-  overrideEnv:
-    # ... RASA_LICENSE and OPENAI_API_KEY as above ...
+  env:
     - name: RASA_REMOTE_STORAGE
       value: "gcs"
     - name: BUCKET_NAME
@@ -650,9 +625,8 @@ rasa:
 | `AZURE_ACCOUNT_KEY` | Storage account key — a credential, so read it from a Secret. |
 
 ```yaml
-rasa:
-  overrideEnv:
-    # ... RASA_LICENSE and OPENAI_API_KEY as above ...
+rasaPro:
+  env:
     - name: RASA_REMOTE_STORAGE
       value: "azure"
     - name: AZURE_CONTAINER
@@ -769,7 +743,7 @@ config:
   connectionType: "https"  # default: "http"
 ```
 
-It does **not** affect in-cluster service-to-service calls — those use hardcoded `http://` service names (e.g. app → Rasa Pro at `http://rasapro`). If your ingress terminates TLS externally while pods communicate over plain HTTP inside the cluster (the common setup), keep the default `"http"`.
+It does **not** affect in-cluster service-to-service calls — those use in-cluster `http://` service URLs (e.g. Rasa Pro → app at `STUDIO_AUTH_URL`). If your ingress terminates TLS externally while pods communicate over plain HTTP inside the cluster (the common setup), keep the default `"http"`.
 
 ## Event Ingestion and Kafka
 
@@ -887,7 +861,9 @@ networkPolicy:
 
 > **Note:** requires a CNI that enforces `NetworkPolicy` (Calico, Cilium, Antrea). Without one, enabling this has no effect.
 
-> **Note:** these policies cover Studio's own pods. The bundled `rasa` subchart has its own `rasa.networkPolicy.*` settings and is not affected by enabling these.
+> **Note:** these policies also select the Rasa Pro pods (they share Studio's selector labels), so Rasa Pro's egress is limited to `networkPolicy.egressPorts`. Rasa Pro needs 443 for LLM providers and licence checks. Probes (kubelet to port `8000`) and ingress to port `8000` are allowed by the chart's `<fullname>-rasa-pro-kubelet-access` and `<fullname>-rasa-pro-allow-ingress` policies.
+
+> **Note:** keeping 443 is not enough with `denyAll`. Rasa Pro calls the Studio app (`STUDIO_AUTH_URL`, on `app.service.targetPort`, 4000 by default), and `denyAll` blocks that in both directions. Until a dedicated policy lands (follow-up #445), add the app port to `networkPolicy.egressPorts` (`{ port: 4000, protocol: TCP }`) and a peer to `networkPolicy.allowIngressFrom` selecting the Rasa Pro pods: `podSelector` with `app.kubernetes.io/name: studio`, `app.kubernetes.io/instance: <release-name>` and `app.kubernetes.io/component: rasa-pro`. See [MIGRATION.md](MIGRATION.md).
 
 ## Database Migration
 
@@ -917,7 +893,6 @@ When upgrading between chart versions, Helm runs the database migration hook aut
 To upgrade to a new version:
 
 ```console
-$ helm dependency build ./charts/studio
 $ helm upgrade my-release rasa/studio --version <new-version> -f values.yaml
 ```
 
@@ -927,8 +902,8 @@ Check the [chart changelog](https://github.com/RasaHQ/rasa-helm-charts/releases)
 
 3.0.0 is a breaking release: the `backend`, `web-client` and standalone
 `event-ingestion` Deployments collapse into one `app` Deployment on the unified
-`studio` image, bundled Keycloak is replaced by Better Auth, and the bundled
-Rasa Pro subchart moves to its own 3.0.0. It requires Studio >= 2.0.0. Four
+`studio` image, bundled Keycloak is replaced by Better Auth, and Rasa Pro is
+rendered by this chart as `rasaPro` instead of a subchart. It requires Studio >= 2.0.0. Five
 changes need work outside your values file.
 
 **See [MIGRATION.md](MIGRATION.md) for the full guide.**
@@ -1110,9 +1085,9 @@ changes need work outside your values file.
 | eventIngestion.volumes | list | Additional volumes for the Event Ingestion container. Example: - name: config-volume   configMap:     name: special-config | `[]` |
 | fullnameOverride | string | Override the full qualified app name. | `""` |
 | global.extraDeploymentLabels | object | Map organizational structures onto system objects. https://kubernetes.io/docs/concepts/overview/working-with-objects/labels/ | `{}` |
-| global.ingressAnnotations | object | Annotations added to the Studio app ingress and the Rasa Pro model-service ingress. Merged with per-ingress annotations (app.ingress.extraAnnotations, rasa.ingress.annotations), which win on key conflicts. Example:   cert-manager.io/cluster-issuer: letsencrypt-prod | `{}` |
-| global.ingressClassName | string | Ingress class for the Studio app ingress and the Rasa Pro model-service ingress. Acts as a fallback: a per-ingress className (app.ingress.className, rasa.ingress.className) wins when set. | `""` |
-| global.ingressHost | string | Single-host knob: set it once and the Studio app ingress and Rasa Pro model-service ingress and every derived URL (window.MS_API_URL, window.COPILOT_API_URL, RASA_MODEL_SERVER_BASE_URL, WEB_CLIENT_URL, CORS) resolve from it. WARNING: when set it silently overrides per-component hosts, including rasa.ingress.hosts[0].host — leave it UNSET for split-host installs and use the per-ingress hosts (app.ingress.hostName, rasa.ingress.hosts[0].host) instead. | `nil` |
+| global.ingressAnnotations | object | Annotations added to the Studio app ingress and the Rasa Pro model-service ingress. Merged with per-ingress annotations (app.ingress.extraAnnotations, rasaPro.ingress.extraAnnotations), which win on key conflicts. Example:   cert-manager.io/cluster-issuer: letsencrypt-prod | `{}` |
+| global.ingressClassName | string | Ingress class for the Studio app ingress and the Rasa Pro model-service ingress. Acts as a fallback: a per-ingress className (app.ingress.className, rasaPro.ingress.className) wins when set. | `""` |
+| global.ingressHost | string | Single-host knob: set it once and the Studio app ingress and Rasa Pro model-service ingress and every derived URL (window.MS_API_URL, window.COPILOT_API_URL, RASA_MODEL_SERVER_BASE_URL, WEB_CLIENT_URL, CORS) resolve from it. WARNING: when set it silently overrides per-component hosts, including rasaPro.ingress.hostName — leave it UNSET for split-host installs and use the per-ingress hosts (app.ingress.hostName, rasaPro.ingress.hostName) instead. | `nil` |
 | hostNetwork | bool | Whether the pod may use the node network namespace. | `false` |
 | imagePullSecrets | list | Repository pull secrets. | `[]` |
 | nameOverride | string | Override name of app. | `""` |
@@ -1123,59 +1098,67 @@ changes need work outside your values file.
 | networkPolicy.enabled | bool | Whether to enable network policies. Only explicitly allowed traffic is permitted. | `false` |
 | networkPolicy.nodeCIDR | list | Node IP ranges allowed to reach pods. Required for kubelet probes when enabled. | `[]` |
 | podLabels | object | Labels to add to all Studio pod(s) | `{}` |
-| rasa.args | list | `args: []` replaces the chart-generated arguments entirely, so the container runs `command` alone. This is what settings.useDefaultArgs: false used to do. | `[]` |
-| rasa.command[0] | string |  | `"python"` |
-| rasa.command[1] | string |  | `"-m"` |
-| rasa.command[2] | string |  | `"rasa.combined_builder_service"` |
-| rasa.enabled | bool | Deploy the Rasa Pro subchart, which runs the combined builder service (`/modelservice` and `/builderservice`, which Copilot uses). WARNING: never disable with `rasa: null` — deleting the key breaks the subchart condition and re-enables the subchart with its default values (the chart fails the render if it detects this). | `true` |
-| rasa.envFrom[0].configMapRef.name | string |  | `"shared-environment"` |
-| rasa.fullnameOverride | string |  | `"rasapro"` |
-| rasa.image.repository | string |  | `"europe-west3-docker.pkg.dev/rasa-releases/rasa-pro/rasa-pro"` |
-| rasa.image.tag | string |  | `"3.22.0rc1"` |
-| rasa.ingress.annotations | object |  | `{}` |
-| rasa.ingress.enabled | bool |  | `true` |
-| rasa.ingress.hosts[0].host | string |  | `""` |
-| rasa.ingress.hosts[0].paths[0].path | string |  | `"/modelservice"` |
-| rasa.ingress.hosts[0].paths[0].pathType | string |  | `"Prefix"` |
-| rasa.ingress.hosts[0].paths[1].path | string |  | `"/builderservice"` |
-| rasa.ingress.hosts[0].paths[1].pathType | string |  | `"Prefix"` |
-| rasa.livenessProbe.enabled | bool |  | `true` |
-| rasa.livenessProbe.failureThreshold | int |  | `6` |
-| rasa.livenessProbe.httpGet.path | string |  | `"/modelservice/health"` |
-| rasa.livenessProbe.httpGet.port | int |  | `8000` |
-| rasa.livenessProbe.httpGet.scheme | string |  | `"HTTP"` |
-| rasa.livenessProbe.initialDelaySeconds | int |  | `30` |
-| rasa.livenessProbe.periodSeconds | int |  | `15` |
-| rasa.livenessProbe.successThreshold | int |  | `1` |
-| rasa.livenessProbe.timeoutSeconds | int |  | `5` |
-| rasa.mountModelsVolume | bool | The combined builder service ships its own models; no chart-managed volume. | `false` |
-| rasa.overrideEnv[0].name | string |  | `"RASA_LICENSE"` |
-| rasa.overrideEnv[0].valueFrom.secretKeyRef.key | string |  | `"RASA_PRO_LICENSE_SECRET_KEY"` |
-| rasa.overrideEnv[0].valueFrom.secretKeyRef.name | string |  | `"studio-secrets"` |
-| rasa.overrideEnv[1].name | string |  | `"OPENAI_API_KEY"` |
-| rasa.overrideEnv[1].valueFrom.secretKeyRef.key | string |  | `"OPENAI_API_KEY_SECRET_KEY"` |
-| rasa.overrideEnv[1].valueFrom.secretKeyRef.name | string |  | `"studio-secrets"` |
-| rasa.persistence.create | bool | Mount a PersistentVolumeClaim at `/app/working-data`, where the combined builder service keeps trained models, agents and Copilot history. Off by default. With no volume they sit on the container filesystem and are lost on every pod restart, including every `helm upgrade`. Either turn this on, or send models to object storage with `RASA_REMOTE_STORAGE`. See "Model Storage" in the chart README. | `false` |
-| rasa.persistence.hostPath.enabled | bool |  | `false` |
-| rasa.persistence.storageCapacity | string |  | `"1Gi"` |
-| rasa.persistence.storageClassName | string | Required once `create` is true — the subchart schema rejects an unset value. The chart cannot guess it: the class is a property of your cluster (`kubectl get storageclass`). An unset value used to be replaced silently by the cluster default at admission, which Kubernetes then treats as an immutable field and refuses to reconcile on every later `helm upgrade`. Use "" to bind a classless PersistentVolume. | `nil` |
-| rasa.persistence.storageRequests | string | Size requested by the PersistentVolumeClaim. Only read when `create` is true. | `"1Gi"` |
-| rasa.podSecurityContext.fsGroup | int | User ID of the container to access the mounted volume. | `1001` |
-| rasa.rasa.mountDefaultConfigmap | bool | Studio supplies no endpoints or integrations, so render no ConfigMap. | `false` |
-| rasa.rasa.port | int | The combined builder service listens on 8000, not the chart default 5005. | `8000` |
-| rasa.readinessProbe.enabled | bool |  | `true` |
-| rasa.readinessProbe.failureThreshold | int |  | `6` |
-| rasa.readinessProbe.httpGet.path | string |  | `"/modelservice/health"` |
-| rasa.readinessProbe.httpGet.port | int |  | `8000` |
-| rasa.readinessProbe.httpGet.scheme | string |  | `"HTTP"` |
-| rasa.readinessProbe.initialDelaySeconds | int |  | `30` |
-| rasa.readinessProbe.periodSeconds | int |  | `15` |
-| rasa.readinessProbe.successThreshold | int |  | `1` |
-| rasa.readinessProbe.timeoutSeconds | int |  | `5` |
-| rasa.replicaCount | int |  | `1` |
-| rasa.resources | object | Resources limits and requests. | `{}` |
-| rasa.service.port | int |  | `80` |
-| rasa.service.targetPort | int |  | `8000` |
-| rasa.strategy.type | string |  | `"Recreate"` |
+| rasaPro.affinity | object | Affinity for the Rasa Pro pod. Empty falls back to `config.affinity`; set, it replaces it (no merge). | `{}` |
+| rasaPro.automountServiceAccountToken | bool |  | `false` |
+| rasaPro.enabled | bool | Deploy the Rasa Pro combined builder service. Set to `false` to use an external one and point `app.env` / `app.webClient.config` at it. | `true` |
+| rasaPro.env | list | Extra environment variables, appended after the chart-owned `RASA_LICENSE` and `OPENAI_API_KEY`. Re-declaring either of those fails the render. | `[]` |
+| rasaPro.envFrom | list | Extra `envFrom` sources. They cannot override the chart's `env` entries; use `rasaPro.env` for that. | `[]` |
+| rasaPro.extraContainers | list | Sidecar containers, rendered verbatim after the `rasa-pro` container. | `[]` |
+| rasaPro.extraVolumeMounts | list | Extra volumeMounts for the `rasa-pro` container, appended after the chart-owned ones. | `[]` |
+| rasaPro.extraVolumes | list | Extra pod volumes, rendered verbatim after the chart-owned ones. | `[]` |
+| rasaPro.image.pullPolicy | string |  | `"IfNotPresent"` |
+| rasaPro.image.repository | string | The combined service needs the full Rasa Pro image. The lite image does not ship the Copilot docs index yet. | `"europe-west3-docker.pkg.dev/rasa-releases/rasa-pro/rasa-pro"` |
+| rasaPro.image.tag | string | Rasa Pro image tag. | `"3.22.0rc1"` |
+| rasaPro.ingress.className | string | Ingress class. Falls back to `global.ingressClassName`. | `""` |
+| rasaPro.ingress.enabled | bool | Route `/modelservice` and `/builderservice` to Rasa Pro. The builder routes have NO login check yet, so limit who can reach this host. | `true` |
+| rasaPro.ingress.extraAnnotations | object | Annotations merged over `global.ingressAnnotations` (these win on conflict). | `{}` |
+| rasaPro.ingress.hostName | string | Ingress host. `global.ingressHost` wins when set. The model-service and Copilot URLs are derived from the resolved host. Required while `rasaPro.ingress.enabled` is true: the render fails with no host. | `""` |
+| rasaPro.ingress.labels | object |  | `{}` |
+| rasaPro.ingress.tls | list |  | `[]` |
+| rasaPro.initContainers | list | Init containers, rendered verbatim. Give each a restricted securityContext. | `[]` |
+| rasaPro.license | object | Rasa Pro licence, exposed as `RASA_LICENSE`. | `{"secretKey":"RASA_PRO_LICENSE_SECRET_KEY","secretName":"studio-secrets"}` |
+| rasaPro.livenessProbe.enabled | bool |  | `true` |
+| rasaPro.livenessProbe.failureThreshold | int |  | `6` |
+| rasaPro.livenessProbe.httpGet.path | string |  | `"/modelservice/health"` |
+| rasaPro.livenessProbe.httpGet.port | int |  | `8000` |
+| rasaPro.livenessProbe.httpGet.scheme | string |  | `"HTTP"` |
+| rasaPro.livenessProbe.initialDelaySeconds | int |  | `0` |
+| rasaPro.livenessProbe.periodSeconds | int |  | `15` |
+| rasaPro.livenessProbe.successThreshold | int |  | `1` |
+| rasaPro.livenessProbe.terminationGracePeriodSeconds | int |  | `30` |
+| rasaPro.livenessProbe.timeoutSeconds | int |  | `5` |
+| rasaPro.nodeSelector | object | Node selector for the Rasa Pro pod. Empty falls back to `config.nodeSelector`; set, it replaces it (no merge). | `{}` |
+| rasaPro.openaiApiKey | object | OpenAI API key, exposed as `OPENAI_API_KEY`. | `{"secretKey":"OPENAI_API_KEY_SECRET_KEY","secretName":"studio-secrets"}` |
+| rasaPro.persistence.create | bool | Mount a PersistentVolumeClaim at `/app/working-data`, where the combined builder service keeps trained models, agents and Copilot history. Off by default. Then `/app/working-data` is an `emptyDir`, which survives container restarts but is lost when the pod is replaced (every `helm upgrade` that changes the pod, rescheduling, node loss). Turn this on for a PVC, or send models to object storage with `RASA_REMOTE_STORAGE`. If you mount your own volume at `/app/working-data` via `extraVolumeMounts`, the chart adds no emptyDir. See "Model Storage" in the chart README. | `false` |
+| rasaPro.persistence.emptyDir.sizeLimit | string | Cap for the default `emptyDir` (e.g. `10Gi`), used when `create` is false. Empty means no cap: the volume can grow until the node runs low on disk and evicts pods. | `""` |
+| rasaPro.persistence.storageClassName | string | Required once `create` is true; the render fails without it. The chart cannot guess it: the class is a property of your cluster (`kubectl get storageclass`). An unset value used to be replaced silently by the cluster default at admission, which Kubernetes then treats as an immutable field and refuses to reconcile on every later `helm upgrade`. Use "" to bind a classless PersistentVolume. | `nil` |
+| rasaPro.persistence.storageRequests | string | Size requested by the PersistentVolumeClaim. Only read when `create` is true. | `"1Gi"` |
+| rasaPro.podAnnotations | object |  | `{}` |
+| rasaPro.podSecurityContext.enabled | bool |  | `true` |
+| rasaPro.podSecurityContext.fsGroup | int | User ID of the container to access the mounted volume. | `1001` |
+| rasaPro.readinessProbe.enabled | bool |  | `true` |
+| rasaPro.readinessProbe.failureThreshold | int |  | `6` |
+| rasaPro.readinessProbe.httpGet.path | string |  | `"/modelservice/health"` |
+| rasaPro.readinessProbe.httpGet.port | int |  | `8000` |
+| rasaPro.readinessProbe.httpGet.scheme | string |  | `"HTTP"` |
+| rasaPro.readinessProbe.initialDelaySeconds | int |  | `0` |
+| rasaPro.readinessProbe.periodSeconds | int |  | `15` |
+| rasaPro.readinessProbe.successThreshold | int |  | `1` |
+| rasaPro.readinessProbe.timeoutSeconds | int |  | `5` |
+| rasaPro.replicaCount | int | Single replica only: `0` (paused) or `1`. Any other value fails the render. | `1` |
+| rasaPro.resources | object | Resources limits and requests. Expect about 2 GB of memory at rest, before any training. | `{}` |
+| rasaPro.securityContext.allowPrivilegeEscalation | bool |  | `false` |
+| rasaPro.securityContext.capabilities.drop[0] | string |  | `"ALL"` |
+| rasaPro.securityContext.enabled | bool |  | `true` |
+| rasaPro.securityContext.runAsNonRoot | bool |  | `true` |
+| rasaPro.securityContext.seccompProfile.type | string |  | `"RuntimeDefault"` |
+| rasaPro.service.annotations | object |  | `{}` |
+| rasaPro.service.port | int |  | `80` |
+| rasaPro.serviceAccount.annotations | object |  | `{}` |
+| rasaPro.serviceAccount.create | bool |  | `true` |
+| rasaPro.serviceAccount.name | string | Name of the ServiceAccount. Defaults to the Rasa Pro fullname when `create` is true. | `""` |
+| rasaPro.startupProbe | object | Gives the service up to periodSeconds * failureThreshold (300s) to start before liveness takes over, hence initialDelaySeconds 0 below. Keep it enabled, or raise the liveness `initialDelaySeconds`: liveness starts at 0 and would restart the pod before it has finished starting. | `{"enabled":true,"failureThreshold":30,"httpGet":{"path":"/modelservice/health","port":8000},"periodSeconds":10}` |
+| rasaPro.terminationGracePeriodSeconds | int |  | `30` |
+| rasaPro.tolerations | list | Tolerations for the Rasa Pro pod. Empty falls back to `config.tolerations`; set, it replaces it (no merge). | `[]` |
 | repository | string | Image repository for Studio. | `"europe-west3-docker.pkg.dev/rasa-releases/studio/"` |
 | tag | string | Overrides the image tag for all Studio images (unified studio image; Studio ≥ 2.0.0). Empty (default) uses the chart's appVersion. Set an exact, immutable tag to pin deployments independently of chart upgrades. | `""` |

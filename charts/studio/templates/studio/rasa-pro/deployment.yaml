@@ -1,0 +1,131 @@
+{{- include "studio.rasaPro.validate" . -}}
+{{- if .Values.rasaPro.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "studio.rasaPro.fullname" . }}
+  labels:
+    {{- include "studio.labels" . | nindent 4 }}
+    app.kubernetes.io/component: rasa-pro
+    {{- if .Values.deploymentLabels }}
+      {{- toYaml .Values.deploymentLabels | nindent 4 }}
+    {{- end }}
+  {{- with .Values.deploymentAnnotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  replicas: {{ .Values.rasaPro.replicaCount }}
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "studio.rasaPro.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      {{- with .Values.rasaPro.podAnnotations }}
+      annotations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      labels:
+        {{- include "studio.rasaPro.selectorLabels" . | nindent 8 }}
+        {{- if .Values.podLabels }}
+        {{- toYaml .Values.podLabels | nindent 8 }}
+        {{- end }}
+    spec:
+      hostNetwork: {{ .Values.hostNetwork }}
+      dnsPolicy: {{ include "studio.dnsPolicy" . }}
+      {{- if .Values.dnsConfig }}
+      dnsConfig:
+        {{ toYaml .Values.dnsConfig | nindent 8 }}
+      {{- end }}
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      serviceAccountName: {{ include "studio.rasaPro.serviceAccountName" . }}
+      automountServiceAccountToken: {{ .Values.rasaPro.automountServiceAccountToken }}
+      terminationGracePeriodSeconds: {{ .Values.rasaPro.terminationGracePeriodSeconds }}
+      {{- if .Values.rasaPro.podSecurityContext.enabled }}
+      securityContext:
+        {{- omit .Values.rasaPro.podSecurityContext "enabled" | toYaml | nindent 8 }}
+      {{- end }}
+      {{- with .Values.rasaPro.initContainers }}
+      initContainers:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: rasa-pro
+          {{- if .Values.rasaPro.securityContext.enabled }}
+          securityContext:
+            {{- omit .Values.rasaPro.securityContext "enabled" | toYaml | nindent 12 }}
+          {{- end }}
+          image: "{{ .Values.rasaPro.image.repository }}:{{ .Values.rasaPro.image.tag }}"
+          imagePullPolicy: {{ .Values.rasaPro.image.pullPolicy }}
+          command:
+            - python
+            - -m
+            - rasa.combined_builder_service
+          ports:
+            - name: http
+              containerPort: 8000
+              protocol: TCP
+          env:
+            {{- include "studio.rasaPro.env" . | nindent 12 }}
+          {{- with .Values.rasaPro.envFrom }}
+          envFrom:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- if .Values.rasaPro.startupProbe.enabled }}
+          startupProbe:
+            {{- omit .Values.rasaPro.startupProbe "enabled" | toYaml | nindent 12 }}
+          {{- end }}
+          {{- if .Values.rasaPro.livenessProbe.enabled }}
+          livenessProbe:
+            {{- omit .Values.rasaPro.livenessProbe "enabled" | toYaml | nindent 12 }}
+          {{- end }}
+          {{- if .Values.rasaPro.readinessProbe.enabled }}
+          readinessProbe:
+            {{- omit .Values.rasaPro.readinessProbe "enabled" | toYaml | nindent 12 }}
+          {{- end }}
+          resources:
+            {{- toYaml .Values.rasaPro.resources | nindent 12 }}
+          {{- $ownWorkingData := false }}
+          {{- range .Values.rasaPro.extraVolumeMounts }}
+          {{- if eq .mountPath "/app/working-data" }}{{ $ownWorkingData = true }}{{ end }}
+          {{- end }}
+          {{- $workingData := or .Values.rasaPro.persistence.create (not $ownWorkingData) }}
+          {{- if or $workingData .Values.rasaPro.extraVolumeMounts }}
+          volumeMounts:
+            {{- if $workingData }}
+            - name: model-data
+              mountPath: /app/working-data
+            {{- end }}
+            {{- with .Values.rasaPro.extraVolumeMounts }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          {{- end }}
+        {{- with .Values.rasaPro.extraContainers }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      {{- include "studio.rasaPro.scheduling" . | nindent 6 }}
+      {{- if or $workingData .Values.rasaPro.extraVolumes }}
+      volumes:
+        {{- if .Values.rasaPro.persistence.create }}
+        - name: model-data
+          persistentVolumeClaim:
+            claimName: {{ include "studio.rasaPro.pvcName" . }}
+        {{- else if $workingData }}
+        - name: model-data
+          {{- with .Values.rasaPro.persistence.emptyDir.sizeLimit }}
+          emptyDir:
+            sizeLimit: {{ . | quote }}
+          {{- else }}
+          emptyDir: {}
+          {{- end }}
+        {{- end }}
+        {{- with .Values.rasaPro.extraVolumes }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      {{- end }}
+{{- end }}

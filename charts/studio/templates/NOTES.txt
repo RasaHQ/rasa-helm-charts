@@ -31,7 +31,7 @@ whole block there buried the access instructions above it.
 
    b) Delete the old `rasapro` Ingress BEFORE `helm upgrade`. Every Rasa Pro
       object was renamed, so Helm removes the old Deployment itself, but the new
-      <release>-rasa-pro Ingress claims the same host and paths while the old one
+      {{ include "studio.rasaPro.fullname" . }} Ingress claims the same host and paths while the old one
       still exists, and the ingress-nginx admission webhook rejects the upgrade:
         kubectl delete ingress rasapro -n {{ .Release.Namespace }}
 {{- end }}

@@ -2,7 +2,7 @@
 
 A Rasa Studio Helm chart for Kubernetes
 
-![Version: 3.0.0-rc.71](https://img.shields.io/badge/Version-3.0.0--rc.71-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square)
+![Version: 3.0.0-rc.72](https://img.shields.io/badge/Version-3.0.0--rc.72-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square)
 
 ## Architecture
 
@@ -62,7 +62,7 @@ You can install the chart from either the OCI registry or the GitHub Helm reposi
 To install the chart with the release name `my-release`:
 
 ```console
-$ helm install my-release oci://europe-west3-docker.pkg.dev/rasa-releases/helm-charts/studio --version 3.0.0-rc.71
+$ helm install my-release oci://europe-west3-docker.pkg.dev/rasa-releases/helm-charts/studio --version 3.0.0-rc.72
 ```
 
 ### Option 2: Install from GitHub Helm Repository
@@ -77,7 +77,7 @@ $ helm repo update
 Then install the chart:
 
 ```console
-$ helm install my-release rasa/studio --version 3.0.0-rc.71
+$ helm install my-release rasa/studio --version 3.0.0-rc.72
 ```
 
 ## Quick Start
@@ -102,7 +102,6 @@ app:
 ```
 
 ```console
-$ helm dependency build ./charts/studio
 $ helm install my-release rasa/studio -f values.yaml
 ```
 
@@ -130,13 +129,13 @@ You can pull the chart from either source:
 ### From OCI Registry:
 
 ```console
-$ helm pull oci://europe-west3-docker.pkg.dev/rasa-releases/helm-charts/studio --version 3.0.0-rc.71
+$ helm pull oci://europe-west3-docker.pkg.dev/rasa-releases/helm-charts/studio --version 3.0.0-rc.72
 ```
 
 ### From GitHub Helm Repository:
 
 ```console
-$ helm pull rasa/studio --version 3.0.0-rc.71
+$ helm pull rasa/studio --version 3.0.0-rc.72
 ```
 
 ## General Configuration
@@ -202,9 +201,12 @@ The ingress paths (`/modelservice` and `/builderservice`) are fixed by the chart
 
 Host resolution is two-level: `global.ingressHost` wins when set; otherwise
 each ingress uses its own host (`app.ingress.hostName`,
-`rasaPro.ingress.hostName`). No host value
-is enforced by the schema — an install without any host renders empty
-(match-all) ingress rules and relative browser URLs.
+`rasaPro.ingress.hostName`). The Rasa Pro ingress
+fails the render when it is enabled and no host resolves, because a hostless
+ingress would match every hostname and expose the builder routes, which have no
+login check. Set a host, or set `rasaPro.ingress.enabled=false`. The Studio app
+ingress without a host still renders empty (match-all) rules and relative
+browser URLs.
 
 ## Database Configuration
 
@@ -340,8 +342,9 @@ and evaluate agents. They are served by the same combined builder service as
 - **Web client.** `window.COPILOT_API_URL` is the model service host plus
   `/builderservice`; the web client adds `/api` itself. Set
   `app.webClient.config.COPILOT_API_URL` to override it.
-- **A host is needed.** With neither `global.ingressHost` nor
-  `rasaPro.ingress.hostName` set, `window.COPILOT_API_URL` and
+- **A host is needed.** With the Rasa Pro ingress enabled, the render fails
+  unless `global.ingressHost` or `rasaPro.ingress.hostName` is set. With the
+  ingress disabled and neither set, `window.COPILOT_API_URL` and
   `window.MS_API_URL` are both empty.
 - **No catch-all path.** Never add `/` to the model service ingress. The
   combined service also serves `/webhooks/...`, `/inspector.io` and
@@ -858,7 +861,9 @@ networkPolicy:
 
 > **Note:** requires a CNI that enforces `NetworkPolicy` (Calico, Cilium, Antrea). Without one, enabling this has no effect.
 
-> **Note:** these policies also select the Rasa Pro pods (they share Studio's selector labels), so Rasa Pro's egress is limited to `networkPolicy.egressPorts`. Keep 443 in that list: Rasa Pro needs it for LLM providers and licence checks. Probes (kubelet to port `8000`) and ingress to port `8000` are allowed by the chart's `<fullname>-rasa-pro-kubelet-access` and `<fullname>-rasa-pro-allow-ingress` policies.
+> **Note:** these policies also select the Rasa Pro pods (they share Studio's selector labels), so Rasa Pro's egress is limited to `networkPolicy.egressPorts`. Rasa Pro needs 443 for LLM providers and licence checks. Probes (kubelet to port `8000`) and ingress to port `8000` are allowed by the chart's `<fullname>-rasa-pro-kubelet-access` and `<fullname>-rasa-pro-allow-ingress` policies.
+
+> **Note:** keeping 443 is not enough with `denyAll`. Rasa Pro calls the Studio app (`STUDIO_AUTH_URL`, on `app.service.targetPort`, 4000 by default), and `denyAll` blocks that in both directions. Until a dedicated policy lands (follow-up #445), add the app port to `networkPolicy.egressPorts` (`{ port: 4000, protocol: TCP }`) and a peer to `networkPolicy.allowIngressFrom` selecting the Rasa Pro pods: `podSelector` with `app.kubernetes.io/name: studio`, `app.kubernetes.io/instance: <release-name>` and `app.kubernetes.io/component: rasa-pro`. See [MIGRATION.md](MIGRATION.md).
 
 ## Database Migration
 
@@ -888,7 +893,6 @@ When upgrading between chart versions, Helm runs the database migration hook aut
 To upgrade to a new version:
 
 ```console
-$ helm dependency build ./charts/studio
 $ helm upgrade my-release rasa/studio --version <new-version> -f values.yaml
 ```
 
@@ -899,7 +903,7 @@ Check the [chart changelog](https://github.com/RasaHQ/rasa-helm-charts/releases)
 3.0.0 is a breaking release: the `backend`, `web-client` and standalone
 `event-ingestion` Deployments collapse into one `app` Deployment on the unified
 `studio` image, bundled Keycloak is replaced by Better Auth, and Rasa Pro is
-rendered by this chart as `rasaPro` instead of a subchart. It requires Studio >= 2.0.0. Four
+rendered by this chart as `rasaPro` instead of a subchart. It requires Studio >= 2.0.0. Five
 changes need work outside your values file.
 
 **See [MIGRATION.md](MIGRATION.md) for the full guide.**
@@ -1108,7 +1112,7 @@ changes need work outside your values file.
 | rasaPro.ingress.className | string | Ingress class. Falls back to `global.ingressClassName`. | `""` |
 | rasaPro.ingress.enabled | bool | Route `/modelservice` and `/builderservice` to Rasa Pro. The builder routes have NO login check yet, so limit who can reach this host. | `true` |
 | rasaPro.ingress.extraAnnotations | object | Annotations merged over `global.ingressAnnotations` (these win on conflict). | `{}` |
-| rasaPro.ingress.hostName | string | Ingress host. `global.ingressHost` wins when set. The model-service and Copilot URLs are derived from the resolved host. | `""` |
+| rasaPro.ingress.hostName | string | Ingress host. `global.ingressHost` wins when set. The model-service and Copilot URLs are derived from the resolved host. Required while `rasaPro.ingress.enabled` is true: the render fails with no host. | `""` |
 | rasaPro.ingress.labels | object |  | `{}` |
 | rasaPro.ingress.tls | list |  | `[]` |
 | rasaPro.initContainers | list | Init containers, rendered verbatim. Give each a restricted securityContext. | `[]` |

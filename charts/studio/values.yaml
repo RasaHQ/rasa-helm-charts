@@ -902,7 +902,8 @@ rasaPro:
     # routes have NO login check yet, so limit who can reach this host.
     enabled: true
     # -- Ingress host. `global.ingressHost` wins when set. The model-service and
-    # Copilot URLs are derived from the resolved host.
+    # Copilot URLs are derived from the resolved host. Required while
+    # `rasaPro.ingress.enabled` is true: the render fails with no host.
     hostName: ""
     # -- Ingress class. Falls back to `global.ingressClassName`.
     className: ""

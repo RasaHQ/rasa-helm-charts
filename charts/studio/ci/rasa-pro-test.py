@@ -21,9 +21,9 @@ SELECTOR = {
 }
 
 
-def render(*set_json, values=()):
+def render(*set_json, values=(), flags=()):
     cmd = ["helm", "template", "r", CHART, "-n", "studio", "-f", LINT_VALUES,
-           "--kube-version", "1.37.0"]
+           "--kube-version", "1.37.0", *flags]
     for f in values:
         cmd += ["-f", f]
     for item in set_json:
@@ -157,9 +157,14 @@ def test_replicas_zero_renders():
 
 
 def test_replicas_two_fails():
+    # The schema (maximum: 1) rejects the value before any template runs.
     r, _ = render("rasaPro.replicaCount=2")
     assert r.returncode != 0, "replicaCount=2 rendered"
-    assert "replicaCount" in r.stderr and ("must be 0 or 1" in r.stderr or "maximum" in r.stderr), r.stderr
+    assert "/rasaPro/replicaCount" in r.stderr and "maximum: got 2, want 1" in r.stderr, r.stderr
+    # The template guard is the second line of defence; reach it by skipping the schema.
+    r, _ = render("rasaPro.replicaCount=2", flags=("--skip-schema-validation",))
+    assert r.returncode != 0, "replicaCount=2 rendered without schema validation"
+    assert "rasaPro.replicaCount is 2, must be 0 or 1" in r.stderr, r.stderr
 
 
 def test_disabled_renders_no_rasa_pro():
@@ -178,9 +183,36 @@ def test_stale_rasa_key_fails():
         assert "rasaPro" in r.stderr and "MIGRATION.md" in r.stderr, r.stderr
 
 
-def test_stale_rasa_null_ok():
-    r, _ = render()
+def test_stale_rasa_null_or_empty_fails():
+    for value in ("rasa=null", "rasa={}"):
+        r, _ = render(value)
+        assert r.returncode != 0, f"{value} rendered"
+        assert "rasaPro" in r.stderr and "MIGRATION.md" in r.stderr, r.stderr
+
+
+def test_unknown_rasa_pro_key_fails_schema():
+    r, _ = render("rasaPro.extraEnv=[]")
+    assert r.returncode != 0, "unknown rasaPro key rendered"
+    assert "/rasaPro" in r.stderr and "extraEnv" in r.stderr, r.stderr
+
+
+def test_ingress_without_host_fails():
+    r, _ = render('rasaPro.ingress.hostName=""')
+    assert r.returncode != 0, "hostless Rasa Pro ingress rendered"
+    assert "rasaPro.ingress.hostName" in r.stderr and "global.ingressHost" in r.stderr, r.stderr
+    assert "no login check" in r.stderr, r.stderr
+
+
+def test_ingress_host_from_global():
+    r, docs = render('rasaPro.ingress.hostName=""', 'global.ingressHost="studio.example.com"')
     assert r.returncode == 0, r.stderr
+    assert find(docs, "Ingress", NAME)["spec"]["rules"][0]["host"] == "studio.example.com"
+
+
+def test_ingress_disabled_without_host_renders():
+    r, docs = render('rasaPro.ingress.hostName=""', "rasaPro.ingress.enabled=false")
+    assert r.returncode == 0, r.stderr
+    assert find(docs, "Ingress", NAME) is None
 
 
 def test_rasa_pro_null_fails_readably():

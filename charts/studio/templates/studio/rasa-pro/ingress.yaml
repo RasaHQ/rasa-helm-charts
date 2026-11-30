@@ -1,6 +1,10 @@
 {{- include "studio.rasaPro.validate" . -}}
 {{- if and .Values.rasaPro.enabled .Values.rasaPro.ingress.enabled }}
 {{- $fullName := include "studio.rasaPro.fullname" . -}}
+{{- $host := include "studio.rasaPro.host" . -}}
+{{- if not $host -}}
+{{- fail "The Rasa Pro ingress is enabled but has no host. Set rasaPro.ingress.hostName (or global.ingressHost), or set rasaPro.ingress.enabled=false. Without a host the ingress matches every hostname, and the /builderservice routes have no login check" -}}
+{{- end -}}
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
@@ -28,7 +32,7 @@ spec:
     {{- end }}
   {{- end }}
   rules:
-    - host: {{ include "studio.rasaPro.host" . | quote }}
+    - host: {{ $host | quote }}
       http:
         paths:
           # Fixed paths. Never add a catch-all "/": the service also serves

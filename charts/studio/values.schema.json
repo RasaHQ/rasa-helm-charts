@@ -606,6 +606,7 @@
     "rasaPro": {
       "description": "Rasa Pro combined builder service (/modelservice and /builderservice), rendered natively by this chart.",
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "enabled": {
           "description": "Deploy the Rasa Pro combined builder service.",
@@ -686,7 +687,21 @@
               }
             }
           }
-        }
+        },
+        "image": {"type": "object"},
+        "service": {"type": "object"},
+        "serviceAccount": {"type": "object"},
+        "automountServiceAccountToken": {"type": "boolean"},
+        "podAnnotations": {"type": "object"},
+        "podSecurityContext": {"type": "object"},
+        "securityContext": {"type": "object"},
+        "livenessProbe": {"type": "object"},
+        "readinessProbe": {"type": "object"},
+        "resources": {"type": "object"},
+        "terminationGracePeriodSeconds": {"type": ["integer", "null"]},
+        "nodeSelector": {"type": "object"},
+        "tolerations": {"type": "array"},
+        "affinity": {"type": "object"}
       }
     }
   }

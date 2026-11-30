@@ -1,6 +1,0 @@
-dependencies:
-- name: rasa
-  repository: oci://europe-west3-docker.pkg.dev/rasa-releases/helm-charts
-  version: 3.0.0-rc.24
-digest: sha256:07d754470639cfe80c68e24011b2d3dbee18184672fd6cdae9eabbe5d898492c
-generated: "2026-10-05T11:31:19.548126+02:00"

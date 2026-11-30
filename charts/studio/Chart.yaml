@@ -19,8 +19,3 @@ maintainers:
   - name: Rasa Infrastructure and Security Team
     url: https://github.com/RasaHQ/rasa-helm-charts
     email: support@rasa.com
-dependencies:
-  - name: rasa
-    condition: rasa.enabled
-    repository: oci://europe-west3-docker.pkg.dev/rasa-releases/helm-charts
-    version: 3.0.0-rc.24

@@ -13,16 +13,16 @@ data:
     {{- end }}
     {{- if hasKey (.Values.app.webClient.config | default dict) "MS_API_URL" }}
     window.MS_API_URL = {{ .Values.app.webClient.config.MS_API_URL | quote }};
-    {{- else if and .Values.rasa.enabled (include "studio.modelServiceHost" .) }}
-    window.MS_API_URL = "{{ include "studio.modelServiceBaseUrl" . }}";
+    {{- else if and .Values.rasaPro.enabled (include "studio.rasaPro.host" .) }}
+    window.MS_API_URL = "{{ include "studio.rasaPro.publicUrl" . }}";
     {{- else }}
     window.MS_API_URL = "";
     {{- end }}
     {{- /* Where the builder is. The web client appends /api itself. */}}
     {{- if hasKey (.Values.app.webClient.config | default dict) "COPILOT_API_URL" }}
     window.COPILOT_API_URL = {{ .Values.app.webClient.config.COPILOT_API_URL | quote }};
-    {{- else if and .Values.rasa.enabled (include "studio.modelServiceHost" .) }}
-    window.COPILOT_API_URL = "{{ include "studio.builderServiceUrl" . }}";
+    {{- else if and .Values.rasaPro.enabled (include "studio.rasaPro.host" .) }}
+    window.COPILOT_API_URL = "{{ include "studio.rasaPro.publicUrl" . }}/builderservice";
     {{- else }}
     window.COPILOT_API_URL = "";
     {{- end }}

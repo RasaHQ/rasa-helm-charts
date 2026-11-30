@@ -1,0 +1,22 @@
+{{- if and .Values.rasaPro.enabled .Values.rasaPro.persistence.create }}
+{{- if kindIs "invalid" .Values.rasaPro.persistence.storageClassName }}
+{{- fail "rasaPro.persistence.storageClassName is required when rasaPro.persistence.create is true. Set it to a class from `kubectl get storageclass`, or \"\" for a classless PersistentVolume" }}
+{{- end }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  # Name kept from the rasa subchart so models survive the upgrade.
+  name: rasa-pro-data-pvc-{{ .Release.Namespace }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "studio.labels" . | nindent 4 }}
+    app.kubernetes.io/component: rasa-pro
+spec:
+  accessModes:
+    - ReadWriteOnce
+  volumeMode: Filesystem
+  resources:
+    requests:
+      storage: {{ .Values.rasaPro.persistence.storageRequests }}
+  storageClassName: {{ .Values.rasaPro.persistence.storageClassName | quote }}
+{{- end }}

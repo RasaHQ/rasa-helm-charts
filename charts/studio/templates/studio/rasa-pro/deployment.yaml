@@ -1,0 +1,111 @@
+{{- if .Values.rasaPro.enabled }}
+{{- include "studio.rasaPro.validate" . -}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "studio.rasaPro.fullname" . }}
+  labels:
+    {{- include "studio.labels" . | nindent 4 }}
+    app.kubernetes.io/component: rasa-pro
+    {{- if .Values.deploymentLabels }}
+      {{- toYaml .Values.deploymentLabels | nindent 4 }}
+    {{- end }}
+  {{- with .Values.deploymentAnnotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  replicas: {{ .Values.rasaPro.replicaCount }}
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "studio.rasaPro.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      annotations:
+        checksum/config: {{ include (print $.Template.BasePath "/shared-env-configmap.yaml") . | sha256sum }}
+        {{- with .Values.rasaPro.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      labels:
+        {{- include "studio.rasaPro.selectorLabels" . | nindent 8 }}
+        {{- if .Values.podLabels }}
+        {{- toYaml .Values.podLabels | nindent 8 }}
+        {{- end }}
+    spec:
+      hostNetwork: {{ .Values.hostNetwork }}
+      dnsPolicy: {{ include "studio.dnsPolicy" . }}
+      {{- if .Values.dnsConfig }}
+      dnsConfig:
+        {{ toYaml .Values.dnsConfig | nindent 8 }}
+      {{- end }}
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      serviceAccountName: {{ include "studio.rasaPro.serviceAccountName" . }}
+      automountServiceAccountToken: {{ .Values.rasaPro.automountServiceAccountToken }}
+      terminationGracePeriodSeconds: {{ .Values.rasaPro.terminationGracePeriodSeconds }}
+      {{- if .Values.rasaPro.podSecurityContext.enabled }}
+      securityContext:
+        {{- omit .Values.rasaPro.podSecurityContext "enabled" | toYaml | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: rasa-pro
+          {{- if .Values.rasaPro.securityContext.enabled }}
+          securityContext:
+            {{- omit .Values.rasaPro.securityContext "enabled" | toYaml | nindent 12 }}
+          {{- end }}
+          image: "{{ .Values.rasaPro.image.repository }}:{{ .Values.rasaPro.image.tag }}"
+          imagePullPolicy: {{ .Values.rasaPro.image.pullPolicy }}
+          command:
+            - python
+            - -m
+            - rasa.combined_builder_service
+          ports:
+            - name: http
+              containerPort: 8000
+              protocol: TCP
+          env:
+            {{- include "studio.rasaPro.env" . | nindent 12 }}
+          envFrom:
+            - configMapRef:
+                name: shared-environment
+            {{- with .Values.rasaPro.envFrom }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          {{- if .Values.rasaPro.livenessProbe.enabled }}
+          livenessProbe:
+            {{- omit .Values.rasaPro.livenessProbe "enabled" | toYaml | nindent 12 }}
+          {{- end }}
+          {{- if .Values.rasaPro.readinessProbe.enabled }}
+          readinessProbe:
+            {{- omit .Values.rasaPro.readinessProbe "enabled" | toYaml | nindent 12 }}
+          {{- end }}
+          resources:
+            {{- toYaml .Values.rasaPro.resources | nindent 12 }}
+          {{- if .Values.rasaPro.persistence.create }}
+          volumeMounts:
+            - name: model-data
+              mountPath: /app/working-data
+          {{- end }}
+      {{- with .Values.rasaPro.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.rasaPro.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.rasaPro.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- if .Values.rasaPro.persistence.create }}
+      volumes:
+        - name: model-data
+          persistentVolumeClaim:
+            claimName: rasa-pro-data-pvc-{{ .Release.Namespace }}
+      {{- end }}
+{{- end }}

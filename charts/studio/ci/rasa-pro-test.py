@@ -1,0 +1,181 @@
+#!/usr/bin/env python3
+"""Render tests for the native Rasa Pro workload (rasaPro.*).
+
+Run from anywhere: python3 charts/studio/ci/rasa-pro-test.py
+Needs `helm` on PATH and PyYAML.
+"""
+import os
+import subprocess
+import sys
+
+import yaml
+
+CHART = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+LINT_VALUES = os.path.join(CHART, "ci", "lint-values.yaml")
+NAME = "r-studio-rasa-pro"
+SELECTOR = {
+    "app.kubernetes.io/name": "studio",
+    "app.kubernetes.io/instance": "r",
+    "app.kubernetes.io/component": "rasa-pro",
+}
+
+
+def render(*set_json, values=()):
+    cmd = ["helm", "template", "r", CHART, "-n", "studio", "-f", LINT_VALUES,
+           "--kube-version", "1.37.0"]
+    for f in values:
+        cmd += ["-f", f]
+    for item in set_json:
+        cmd += ["--set-json", item]
+    result = subprocess.run(cmd, capture_output=True, text=True)
+    docs = [d for d in yaml.safe_load_all(result.stdout) if d] if result.returncode == 0 else []
+    return result, docs
+
+
+def find(docs, kind, name):
+    for d in docs:
+        if d.get("kind") == kind and d["metadata"]["name"] == name:
+            return d
+    return None
+
+
+def env(deployment):
+    c = deployment["spec"]["template"]["spec"]["containers"][0]
+    return {e["name"]: e for e in c.get("env", [])}
+
+
+def rasa_deployment(docs):
+    d = find(docs, "Deployment", NAME)
+    assert d is not None, f"no Deployment named {NAME}"
+    return d
+
+
+def web_client_config(docs):
+    cm = find(docs, "ConfigMap", "studio-web-client-configmap")
+    return cm["data"]["windowVariables"]
+
+
+def test_objects_are_release_scoped():
+    r, docs = render()
+    assert r.returncode == 0, r.stderr
+    for kind in ("Deployment", "Service", "ServiceAccount", "Ingress"):
+        assert find(docs, kind, NAME) is not None, f"no {kind} named {NAME}"
+    assert not [d for d in docs if d["metadata"]["name"] == "rasapro"], "object still named rasapro"
+    assert rasa_deployment(docs)["spec"]["selector"]["matchLabels"] == SELECTOR
+
+
+def test_chart_has_no_dependencies():
+    with open(os.path.join(CHART, "Chart.yaml")) as f:
+        assert yaml.safe_load(f).get("dependencies") is None
+
+
+def test_command_port_strategy():
+    r, docs = render()
+    assert r.returncode == 0, r.stderr
+    d = rasa_deployment(docs)
+    c = d["spec"]["template"]["spec"]["containers"][0]
+    assert c["command"] == ["python", "-m", "rasa.combined_builder_service"], c["command"]
+    assert c["ports"] == [{"name": "http", "containerPort": 8000, "protocol": "TCP"}], c["ports"]
+    assert d["spec"]["strategy"]["type"] == "Recreate"
+
+
+def test_no_mcp_exposure():
+    r, docs = render()
+    assert r.returncode == 0, r.stderr
+    svc = find(docs, "Service", NAME)
+    assert svc["spec"]["ports"] == [
+        {"name": "http", "port": 80, "targetPort": "http", "protocol": "TCP"}], svc["spec"]["ports"]
+    assert "MCP_SERVER_HOST" not in env(rasa_deployment(docs))
+
+
+def test_chart_owned_env():
+    r, docs = render()
+    assert r.returncode == 0, r.stderr
+    d = rasa_deployment(docs)
+    e = env(d)
+    assert e["RASA_LICENSE"]["valueFrom"]["secretKeyRef"] == {
+        "name": "studio-secrets", "key": "RASA_PRO_LICENSE_SECRET_KEY"}
+    assert e["OPENAI_API_KEY"]["valueFrom"]["secretKeyRef"] == {
+        "name": "studio-secrets", "key": "OPENAI_API_KEY_SECRET_KEY"}
+    ef = d["spec"]["template"]["spec"]["containers"][0]["envFrom"]
+    assert ef[0] == {"configMapRef": {"name": "shared-environment"}}, ef
+
+
+def test_user_env_appended():
+    r, docs = render('rasaPro.env=[{"name":"FOO","value":"bar"}]')
+    assert r.returncode == 0, r.stderr
+    names = [e["name"] for e in rasa_deployment(docs)["spec"]["template"]["spec"]["containers"][0]["env"]]
+    assert names == ["RASA_LICENSE", "OPENAI_API_KEY", "FOO"], names
+
+
+def test_user_env_collision_fails():
+    r, _ = render('rasaPro.env=[{"name":"RASA_LICENSE","value":"x"}]')
+    assert r.returncode != 0, "collision rendered"
+    assert "RASA_LICENSE" in r.stderr, r.stderr
+
+
+def test_public_urls():
+    r, docs = render('app.ingress.hostName="studio.example.com"',
+                     'rasaPro.ingress.hostName="models.example.com"')
+    assert r.returncode == 0, r.stderr
+    cfg = web_client_config(docs)
+    assert 'window.MS_API_URL = "http://models.example.com";' in cfg, cfg
+    assert 'window.COPILOT_API_URL = "http://models.example.com/builderservice";' in cfg, cfg
+    shared = find(docs, "ConfigMap", "shared-environment")
+    assert shared["data"]["RASA_MODEL_SERVER_BASE_URL"] == "http://models.example.com/modelservice"
+
+
+def test_ingress_paths():
+    r, docs = render('rasaPro.ingress.hostName="models.example.com"')
+    assert r.returncode == 0, r.stderr
+    ing = find(docs, "Ingress", NAME)
+    paths = ing["spec"]["rules"][0]["http"]["paths"]
+    assert {p["path"] for p in paths} == {"/modelservice", "/builderservice"}, paths
+    for p in paths:
+        assert p["pathType"] == "Prefix"
+        assert p["backend"]["service"] == {"name": NAME, "port": {"name": "http"}}, p
+
+
+def test_persistence_keeps_pvc_name():
+    r, docs = render('rasaPro.persistence={"create":true,"storageClassName":"standard"}')
+    assert r.returncode == 0, r.stderr
+    pvc = find(docs, "PersistentVolumeClaim", "rasa-pro-data-pvc-studio")
+    assert pvc is not None, "PVC rasa-pro-data-pvc-studio missing"
+    spec = rasa_deployment(docs)["spec"]["template"]["spec"]
+    assert {"name": "model-data",
+            "persistentVolumeClaim": {"claimName": "rasa-pro-data-pvc-studio"}} in spec["volumes"]
+    mounts = spec["containers"][0]["volumeMounts"]
+    assert any(m["mountPath"] == "/app/working-data" for m in mounts), mounts
+
+
+def test_replicas_zero_renders():
+    r, docs = render("rasaPro.replicaCount=0")
+    assert r.returncode == 0, r.stderr
+    assert rasa_deployment(docs)["spec"]["replicas"] == 0
+
+
+def test_replicas_two_fails():
+    r, _ = render("rasaPro.replicaCount=2")
+    assert r.returncode != 0, "replicaCount=2 rendered"
+
+
+def test_disabled_renders_no_rasa_pro():
+    r, docs = render('rasaPro.enabled=false',
+                     'app.env=[{"name":"MS_API_URL","value":"http://external-rasa:8000"}]')
+    assert r.returncode == 0, r.stderr
+    assert not [d for d in docs if d["metadata"]["name"] == NAME], "Rasa Pro objects rendered"
+    assert find(docs, "ConfigMap", "shared-environment") is None
+    assert 'window.COPILOT_API_URL = "";' in web_client_config(docs)
+
+
+if __name__ == "__main__":
+    failed = 0
+    for name, fn in list(globals().items()):
+        if name.startswith("test_") and callable(fn):
+            try:
+                fn()
+                print(f"PASS {name}")
+            except Exception as exc:  # noqa: BLE001
+                failed += 1
+                print(f"FAIL {name}: {str(exc)[:300]}")
+    sys.exit(1 if failed else 0)

@@ -859,50 +859,104 @@ deploymentLabels: {}
 # -- Labels to add to all Studio pod(s)
 podLabels: {}
 
-# Define the resources for the Rasa Pro model server
-rasa:
-  # -- Deploy the Rasa Pro subchart, which runs the combined builder service
-  # (`/modelservice` and `/builderservice`, which Copilot uses).
-  # WARNING: never disable with `rasa: null` — deleting the key breaks the
-  # subchart condition and re-enables the subchart with its default values
-  # (the chart fails the render if it detects this).
+# Rasa Pro runs the combined builder service (`/modelservice` and
+# `/builderservice`, which Copilot uses) as a Studio-owned Deployment. The
+# command, port, strategy and routes are fixed by the chart.
+rasaPro:
+  # -- Deploy the Rasa Pro combined builder service. Set to `false` to use an
+  # external one and point `app.env` / `app.webClient.config` at it.
   enabled: true
-  fullnameOverride: rasapro
 
-  # Single replica, like every Studio pod.
+  # -- Single replica only: `0` (paused) or `1`. Any other value fails the render.
   replicaCount: 1
+
   image:
-    # The combined service needs the full Rasa Pro image. The lite image does
+    # -- The combined service needs the full Rasa Pro image. The lite image does
     # not ship the Copilot docs index yet.
     repository: europe-west3-docker.pkg.dev/rasa-releases/rasa-pro/rasa-pro
+    # -- Rasa Pro image tag.
     tag: "3.22.0rc1"
+    pullPolicy: IfNotPresent
 
-  # Stop the old pod before starting the new one, so a ReadWriteOnce volume is
-  # free for it.
-  strategy:
-    type: Recreate
+  # -- Rasa Pro licence, exposed as `RASA_LICENSE`.
+  license:
+    secretName: studio-secrets
+    secretKey: RASA_PRO_LICENSE_SECRET_KEY
 
-  command: ["python", "-m", "rasa.combined_builder_service"]
+  # -- OpenAI API key, exposed as `OPENAI_API_KEY`.
+  openaiApiKey:
+    secretName: studio-secrets
+    secretKey: OPENAI_API_KEY_SECRET_KEY
 
-  overrideEnv:
-    - name: "RASA_LICENSE"
-      valueFrom:
-        secretKeyRef:
-          name: "studio-secrets"
-          key: "RASA_PRO_LICENSE_SECRET_KEY"
-    - name: OPENAI_API_KEY
-      valueFrom:
-        secretKeyRef:
-          name: "studio-secrets"
-          key: "OPENAI_API_KEY_SECRET_KEY"
-
-  envFrom:
-    - configMapRef:
-        name: shared-environment
+  # -- Extra environment variables, appended after the chart-owned `RASA_LICENSE`
+  # and `OPENAI_API_KEY`. Re-declaring either of those fails the render.
+  env: []
+  # -- Extra `envFrom` sources, appended after the `shared-environment` ConfigMap.
+  envFrom: []
 
   service:
     port: 80
-    targetPort: 8000
+    annotations: {}
+
+  ingress:
+    # -- Route `/modelservice` and `/builderservice` to Rasa Pro. The builder
+    # routes have NO login check yet, so limit who can reach this host.
+    enabled: true
+    # -- Ingress host. `global.ingressHost` wins when set. The model-service and
+    # Copilot URLs are derived from the resolved host.
+    hostName: ""
+    # -- Ingress class. Falls back to `global.ingressClassName`.
+    className: ""
+    labels: {}
+    # -- Annotations merged over `global.ingressAnnotations` (these win on conflict).
+    extraAnnotations: {}
+    tls: []
+    #  - secretName: rasa-pro-tls
+    #    hosts:
+    #      - models.example.com
+
+  persistence:
+    # -- Mount a PersistentVolumeClaim at `/app/working-data`, where the
+    # combined builder service keeps trained models, agents and Copilot
+    # history. Off by default. With no volume they sit on the container
+    # filesystem and are lost on every pod restart, including every
+    # `helm upgrade`. Either turn this on, or send models to object
+    # storage with `RASA_REMOTE_STORAGE`. See "Model Storage" in the chart README.
+    create: false
+    # -- Size requested by the PersistentVolumeClaim. Only read when `create` is true.
+    storageRequests: 1Gi
+    # -- Required once `create` is true; the render fails without it. The chart
+    # cannot guess it: the class is a property of your cluster
+    # (`kubectl get storageclass`). An unset value used to be replaced silently
+    # by the cluster default at admission, which Kubernetes then treats as an
+    # immutable field and refuses to reconcile on every later `helm upgrade`.
+    # Use "" to bind a classless PersistentVolume.
+    storageClassName:
+
+  serviceAccount:
+    create: true
+    # -- Name of the ServiceAccount. Defaults to the Rasa Pro fullname when `create` is true.
+    name: ""
+    annotations: {}
+
+  automountServiceAccountToken: false
+
+  podAnnotations: {}
+
+  podSecurityContext:
+    enabled: true
+    # -- User ID of the container to access the mounted volume.
+    fsGroup: 1001
+
+  securityContext:
+    enabled: true
+    allowPrivilegeEscalation: false
+    capabilities:
+      drop:
+        - ALL
+    runAsNonRoot: true
+    seccompProfile:
+      type: RuntimeDefault
 
   livenessProbe:
     enabled: true
@@ -915,6 +969,7 @@ rasa:
     successThreshold: 1
     timeoutSeconds: 5
     failureThreshold: 6
+    terminationGracePeriodSeconds: 30
 
   readinessProbe:
     enabled: true
@@ -928,70 +983,12 @@ rasa:
     timeoutSeconds: 5
     failureThreshold: 6
 
-  ingress:
-    enabled: true
-    annotations: {}
-    hosts:
-      # Empty host = the rasa ingress rule matches all hosts; set
-      # global.ingressHost (preferred, single knob) or this host directly
-      # to pin an exact host. The model-service URL derivation follows:
-      # global.ingressHost > this host.
-      - host: ""
-        # Fixed paths: keep both as they are. The chart builds the model
-        # service and Copilot URLs from them. The builder routes have NO login
-        # check yet, so limit who can reach this host.
-        paths:
-          - path: /modelservice
-            pathType: Prefix
-          - path: /builderservice
-            pathType: Prefix
-
-  persistence:
-    # -- Mount a PersistentVolumeClaim at `/app/working-data`, where the
-    # combined builder service keeps trained models, agents and Copilot
-    # history. Off by default. With no volume they sit on the container
-    # filesystem and are lost on every pod restart, including every
-    # `helm upgrade`. Either turn this on, or send models to object
-    # storage with `RASA_REMOTE_STORAGE`. See "Model Storage" in the chart README.
-    create: false
-    storageCapacity: 1Gi
-    # -- Size requested by the PersistentVolumeClaim. Only read when `create` is true.
-    storageRequests: 1Gi
-    # -- Required once `create` is true — the subchart schema rejects an unset
-    # value. The chart cannot guess it: the class is a property of your cluster
-    # (`kubectl get storageclass`). An unset value used to be replaced silently
-    # by the cluster default at admission, which Kubernetes then treats as an
-    # immutable field and refuses to reconcile on every later `helm upgrade`.
-    # Use "" to bind a classless PersistentVolume.
-    storageClassName:
-    hostPath:
-      enabled: false
-
-  podSecurityContext:
-    # -- User ID of the container to access the mounted volume.
-    fsGroup: 1001
-
-  # -- Resources limits and requests.
+  # -- Resources limits and requests. Expect about 2 GB of memory at rest,
+  # before any training.
   resources: {}
-  # We usually recommend not to specify default resources and to leave this as a conscious
-  # choice for the user. This also increases chances charts run on environments with little
-  # resources, such as Minikube. If you do want to specify resources, uncomment the following
-  # lines, adjust them as necessary, and remove the curly braces after 'resources:'.
-  # limits:
-  #   cpu: 100m
-  #   memory: 128Mi
-  # requests:
-  #   cpu: 100m
-  #   memory: 128Mi
 
-  # -- `args: []` replaces the chart-generated arguments entirely, so the container
-  # runs `command` alone. This is what settings.useDefaultArgs: false used to do.
-  args: []
-  # -- The combined builder service ships its own models; no chart-managed volume.
-  mountModelsVolume: false
+  terminationGracePeriodSeconds: 30
 
-  rasa:
-    # -- The combined builder service listens on 8000, not the chart default 5005.
-    port: 8000
-    # -- Studio supplies no endpoints or integrations, so render no ConfigMap.
-    mountDefaultConfigmap: false
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}

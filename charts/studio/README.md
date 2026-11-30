@@ -1123,59 +1123,61 @@ changes need work outside your values file.
 | networkPolicy.enabled | bool | Whether to enable network policies. Only explicitly allowed traffic is permitted. | `false` |
 | networkPolicy.nodeCIDR | list | Node IP ranges allowed to reach pods. Required for kubelet probes when enabled. | `[]` |
 | podLabels | object | Labels to add to all Studio pod(s) | `{}` |
-| rasa.args | list | `args: []` replaces the chart-generated arguments entirely, so the container runs `command` alone. This is what settings.useDefaultArgs: false used to do. | `[]` |
-| rasa.command[0] | string |  | `"python"` |
-| rasa.command[1] | string |  | `"-m"` |
-| rasa.command[2] | string |  | `"rasa.combined_builder_service"` |
-| rasa.enabled | bool | Deploy the Rasa Pro subchart, which runs the combined builder service (`/modelservice` and `/builderservice`, which Copilot uses). WARNING: never disable with `rasa: null` — deleting the key breaks the subchart condition and re-enables the subchart with its default values (the chart fails the render if it detects this). | `true` |
-| rasa.envFrom[0].configMapRef.name | string |  | `"shared-environment"` |
-| rasa.fullnameOverride | string |  | `"rasapro"` |
-| rasa.image.repository | string |  | `"europe-west3-docker.pkg.dev/rasa-releases/rasa-pro/rasa-pro"` |
-| rasa.image.tag | string |  | `"3.22.0rc1"` |
-| rasa.ingress.annotations | object |  | `{}` |
-| rasa.ingress.enabled | bool |  | `true` |
-| rasa.ingress.hosts[0].host | string |  | `""` |
-| rasa.ingress.hosts[0].paths[0].path | string |  | `"/modelservice"` |
-| rasa.ingress.hosts[0].paths[0].pathType | string |  | `"Prefix"` |
-| rasa.ingress.hosts[0].paths[1].path | string |  | `"/builderservice"` |
-| rasa.ingress.hosts[0].paths[1].pathType | string |  | `"Prefix"` |
-| rasa.livenessProbe.enabled | bool |  | `true` |
-| rasa.livenessProbe.failureThreshold | int |  | `6` |
-| rasa.livenessProbe.httpGet.path | string |  | `"/modelservice/health"` |
-| rasa.livenessProbe.httpGet.port | int |  | `8000` |
-| rasa.livenessProbe.httpGet.scheme | string |  | `"HTTP"` |
-| rasa.livenessProbe.initialDelaySeconds | int |  | `30` |
-| rasa.livenessProbe.periodSeconds | int |  | `15` |
-| rasa.livenessProbe.successThreshold | int |  | `1` |
-| rasa.livenessProbe.timeoutSeconds | int |  | `5` |
-| rasa.mountModelsVolume | bool | The combined builder service ships its own models; no chart-managed volume. | `false` |
-| rasa.overrideEnv[0].name | string |  | `"RASA_LICENSE"` |
-| rasa.overrideEnv[0].valueFrom.secretKeyRef.key | string |  | `"RASA_PRO_LICENSE_SECRET_KEY"` |
-| rasa.overrideEnv[0].valueFrom.secretKeyRef.name | string |  | `"studio-secrets"` |
-| rasa.overrideEnv[1].name | string |  | `"OPENAI_API_KEY"` |
-| rasa.overrideEnv[1].valueFrom.secretKeyRef.key | string |  | `"OPENAI_API_KEY_SECRET_KEY"` |
-| rasa.overrideEnv[1].valueFrom.secretKeyRef.name | string |  | `"studio-secrets"` |
-| rasa.persistence.create | bool | Mount a PersistentVolumeClaim at `/app/working-data`, where the combined builder service keeps trained models, agents and Copilot history. Off by default. With no volume they sit on the container filesystem and are lost on every pod restart, including every `helm upgrade`. Either turn this on, or send models to object storage with `RASA_REMOTE_STORAGE`. See "Model Storage" in the chart README. | `false` |
-| rasa.persistence.hostPath.enabled | bool |  | `false` |
-| rasa.persistence.storageCapacity | string |  | `"1Gi"` |
-| rasa.persistence.storageClassName | string | Required once `create` is true — the subchart schema rejects an unset value. The chart cannot guess it: the class is a property of your cluster (`kubectl get storageclass`). An unset value used to be replaced silently by the cluster default at admission, which Kubernetes then treats as an immutable field and refuses to reconcile on every later `helm upgrade`. Use "" to bind a classless PersistentVolume. | `nil` |
-| rasa.persistence.storageRequests | string | Size requested by the PersistentVolumeClaim. Only read when `create` is true. | `"1Gi"` |
-| rasa.podSecurityContext.fsGroup | int | User ID of the container to access the mounted volume. | `1001` |
-| rasa.rasa.mountDefaultConfigmap | bool | Studio supplies no endpoints or integrations, so render no ConfigMap. | `false` |
-| rasa.rasa.port | int | The combined builder service listens on 8000, not the chart default 5005. | `8000` |
-| rasa.readinessProbe.enabled | bool |  | `true` |
-| rasa.readinessProbe.failureThreshold | int |  | `6` |
-| rasa.readinessProbe.httpGet.path | string |  | `"/modelservice/health"` |
-| rasa.readinessProbe.httpGet.port | int |  | `8000` |
-| rasa.readinessProbe.httpGet.scheme | string |  | `"HTTP"` |
-| rasa.readinessProbe.initialDelaySeconds | int |  | `30` |
-| rasa.readinessProbe.periodSeconds | int |  | `15` |
-| rasa.readinessProbe.successThreshold | int |  | `1` |
-| rasa.readinessProbe.timeoutSeconds | int |  | `5` |
-| rasa.replicaCount | int |  | `1` |
-| rasa.resources | object | Resources limits and requests. | `{}` |
-| rasa.service.port | int |  | `80` |
-| rasa.service.targetPort | int |  | `8000` |
-| rasa.strategy.type | string |  | `"Recreate"` |
+| rasaPro.affinity | object |  | `{}` |
+| rasaPro.automountServiceAccountToken | bool |  | `false` |
+| rasaPro.enabled | bool | Deploy the Rasa Pro combined builder service. Set to `false` to use an external one and point `app.env` / `app.webClient.config` at it. | `true` |
+| rasaPro.env | list | Extra environment variables, appended after the chart-owned `RASA_LICENSE` and `OPENAI_API_KEY`. Re-declaring either of those fails the render. | `[]` |
+| rasaPro.envFrom | list | Extra `envFrom` sources, appended after the `shared-environment` ConfigMap. | `[]` |
+| rasaPro.image.pullPolicy | string |  | `"IfNotPresent"` |
+| rasaPro.image.repository | string | The combined service needs the full Rasa Pro image. The lite image does not ship the Copilot docs index yet. | `"europe-west3-docker.pkg.dev/rasa-releases/rasa-pro/rasa-pro"` |
+| rasaPro.image.tag | string | Rasa Pro image tag. | `"3.22.0rc1"` |
+| rasaPro.ingress.className | string | Ingress class. Falls back to `global.ingressClassName`. | `""` |
+| rasaPro.ingress.enabled | bool | Route `/modelservice` and `/builderservice` to Rasa Pro. The builder routes have NO login check yet, so limit who can reach this host. | `true` |
+| rasaPro.ingress.extraAnnotations | object | Annotations merged over `global.ingressAnnotations` (these win on conflict). | `{}` |
+| rasaPro.ingress.hostName | string | Ingress host. `global.ingressHost` wins when set. The model-service and Copilot URLs are derived from the resolved host. | `""` |
+| rasaPro.ingress.labels | object |  | `{}` |
+| rasaPro.ingress.tls | list |  | `[]` |
+| rasaPro.license | object | Rasa Pro licence, exposed as `RASA_LICENSE`. | `{"secretKey":"RASA_PRO_LICENSE_SECRET_KEY","secretName":"studio-secrets"}` |
+| rasaPro.livenessProbe.enabled | bool |  | `true` |
+| rasaPro.livenessProbe.failureThreshold | int |  | `6` |
+| rasaPro.livenessProbe.httpGet.path | string |  | `"/modelservice/health"` |
+| rasaPro.livenessProbe.httpGet.port | int |  | `8000` |
+| rasaPro.livenessProbe.httpGet.scheme | string |  | `"HTTP"` |
+| rasaPro.livenessProbe.initialDelaySeconds | int |  | `30` |
+| rasaPro.livenessProbe.periodSeconds | int |  | `15` |
+| rasaPro.livenessProbe.successThreshold | int |  | `1` |
+| rasaPro.livenessProbe.terminationGracePeriodSeconds | int |  | `30` |
+| rasaPro.livenessProbe.timeoutSeconds | int |  | `5` |
+| rasaPro.nodeSelector | object |  | `{}` |
+| rasaPro.openaiApiKey | object | OpenAI API key, exposed as `OPENAI_API_KEY`. | `{"secretKey":"OPENAI_API_KEY_SECRET_KEY","secretName":"studio-secrets"}` |
+| rasaPro.persistence.create | bool | Mount a PersistentVolumeClaim at `/app/working-data`, where the combined builder service keeps trained models, agents and Copilot history. Off by default. With no volume they sit on the container filesystem and are lost on every pod restart, including every `helm upgrade`. Either turn this on, or send models to object storage with `RASA_REMOTE_STORAGE`. See "Model Storage" in the chart README. | `false` |
+| rasaPro.persistence.storageClassName | string | Required once `create` is true; the render fails without it. The chart cannot guess it: the class is a property of your cluster (`kubectl get storageclass`). An unset value used to be replaced silently by the cluster default at admission, which Kubernetes then treats as an immutable field and refuses to reconcile on every later `helm upgrade`. Use "" to bind a classless PersistentVolume. | `nil` |
+| rasaPro.persistence.storageRequests | string | Size requested by the PersistentVolumeClaim. Only read when `create` is true. | `"1Gi"` |
+| rasaPro.podAnnotations | object |  | `{}` |
+| rasaPro.podSecurityContext.enabled | bool |  | `true` |
+| rasaPro.podSecurityContext.fsGroup | int | User ID of the container to access the mounted volume. | `1001` |
+| rasaPro.readinessProbe.enabled | bool |  | `true` |
+| rasaPro.readinessProbe.failureThreshold | int |  | `6` |
+| rasaPro.readinessProbe.httpGet.path | string |  | `"/modelservice/health"` |
+| rasaPro.readinessProbe.httpGet.port | int |  | `8000` |
+| rasaPro.readinessProbe.httpGet.scheme | string |  | `"HTTP"` |
+| rasaPro.readinessProbe.initialDelaySeconds | int |  | `30` |
+| rasaPro.readinessProbe.periodSeconds | int |  | `15` |
+| rasaPro.readinessProbe.successThreshold | int |  | `1` |
+| rasaPro.readinessProbe.timeoutSeconds | int |  | `5` |
+| rasaPro.replicaCount | int | Single replica only: `0` (paused) or `1`. Any other value fails the render. | `1` |
+| rasaPro.resources | object | Resources limits and requests. Expect about 2 GB of memory at rest, before any training. | `{}` |
+| rasaPro.securityContext.allowPrivilegeEscalation | bool |  | `false` |
+| rasaPro.securityContext.capabilities.drop[0] | string |  | `"ALL"` |
+| rasaPro.securityContext.enabled | bool |  | `true` |
+| rasaPro.securityContext.runAsNonRoot | bool |  | `true` |
+| rasaPro.securityContext.seccompProfile.type | string |  | `"RuntimeDefault"` |
+| rasaPro.service.annotations | object |  | `{}` |
+| rasaPro.service.port | int |  | `80` |
+| rasaPro.serviceAccount.annotations | object |  | `{}` |
+| rasaPro.serviceAccount.create | bool |  | `true` |
+| rasaPro.serviceAccount.name | string | Name of the ServiceAccount. Defaults to the Rasa Pro fullname when `create` is true. | `""` |
+| rasaPro.terminationGracePeriodSeconds | int |  | `30` |
+| rasaPro.tolerations | list |  | `[]` |
 | repository | string | Image repository for Studio. | `"europe-west3-docker.pkg.dev/rasa-releases/studio/"` |
 | tag | string | Overrides the image tag for all Studio images (unified studio image; Studio ≥ 2.0.0). Empty (default) uses the chart's appVersion. Set an exact, immutable tag to pin deployments independently of chart upgrades. | `""` |

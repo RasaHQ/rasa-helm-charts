@@ -1,7 +1,8 @@
 {{- if and .Values.networkPolicy.enabled .Values.networkPolicy.nodeCIDR }}
 {{- /*
-Scoped to this release's app pods. Event ingestion declares no probes, so the
-kubelet never reaches it and it is deliberately not selected here.
+Scoped to this release's app pods, plus a second policy for the Rasa Pro pods
+when rasaPro.enabled. Event ingestion declares no probes, so the kubelet never
+reaches it and it is deliberately not selected here.
 */}}
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -25,4 +26,28 @@ spec:
       ports:
       - protocol: TCP
         port: {{ .Values.app.service.targetPort }}
+{{- if .Values.rasaPro.enabled }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "studio.fullname" . }}-rasa-pro-kubelet-access
+  namespace: {{ .Release.Namespace }}
+spec:
+  policyTypes:
+    - Ingress
+    - Egress
+  podSelector:
+    matchLabels:
+      {{- include "studio.rasaPro.selectorLabels" . | nindent 6 }}
+  egress:
+    - to:
+    {{- toYaml .Values.networkPolicy.nodeCIDR | nindent 6 }}
+  ingress:
+    - from:
+    {{- toYaml .Values.networkPolicy.nodeCIDR | nindent 6 }}
+      ports:
+      - protocol: TCP
+        port: 8000
+{{- end }}
 {{- end }}

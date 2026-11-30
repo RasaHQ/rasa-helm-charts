@@ -4,6 +4,7 @@
 Run from anywhere: python3 charts/studio/ci/rasa-pro-test.py
 Needs `helm` on PATH and PyYAML.
 """
+import json
 import os
 import subprocess
 import sys
@@ -227,6 +228,65 @@ def test_restricted_pss_defaults():
     assert sc["allowPrivilegeEscalation"] is False
     assert sc["capabilities"]["drop"] == ["ALL"]
     assert sc["seccompProfile"]["type"] == "RuntimeDefault"
+
+
+NETPOL = {
+    "enabled": True,
+    "denyAll": True,
+    "nodeCIDR": [{"ipBlock": {"cidr": "10.0.0.0/16"}}],
+    "egressPorts": [{"port": 443, "protocol": "TCP"}],
+    "allowIngressFrom": [
+        {"namespaceSelector": {"matchLabels": {"kubernetes.io/metadata.name": "ingress-nginx"}}}
+    ],
+}
+
+
+def netpol_set(*extra):
+    return ("networkPolicy=" + json.dumps(NETPOL),) + extra
+
+
+def selects(policy, labels):
+    """podSelector.matchLabels is a subset of labels (empty selector selects all)."""
+    want = policy["spec"]["podSelector"].get("matchLabels") or {}
+    return all(labels.get(k) == v for k, v in want.items())
+
+
+def policy_ports(policy):
+    return [p["port"] for rule in policy["spec"].get("ingress", []) for p in rule.get("ports", [])]
+
+
+def test_netpol_covers_rasa_pro():
+    r, docs = render(*netpol_set())
+    assert r.returncode == 0, r.stderr
+    policies = [d for d in docs if d["kind"] == "NetworkPolicy" and selects(d, SELECTOR)]
+    names = [d["metadata"]["name"] for d in policies]
+    for suffix in ("deny-all", "allow-dns-access", "allow-egress", "kubelet-access", "allow-ingress"):
+        assert any(n.endswith("-" + suffix) for n in names), f"no {suffix} selecting rasa-pro: {names}"
+    # the studio-wide allow-ingress policy also selects rasa-pro pods (shared labels), so check any
+    for suffix in ("kubelet-access", "allow-ingress"):
+        assert any(8000 in policy_ports(d) for d in policies if d["metadata"]["name"].endswith("-" + suffix)), \
+            f"no {suffix} policy opens port 8000 to rasa-pro"
+
+
+def test_netpol_without_rasa_pro_has_no_dangling_rules():
+    r, docs = render(*netpol_set("rasaPro.enabled=false"))
+    assert r.returncode == 0, r.stderr
+    for d in docs:
+        if d["kind"] != "NetworkPolicy":
+            continue
+        assert 8000 not in policy_ports(d), d["metadata"]["name"]
+        assert (d["spec"]["podSelector"].get("matchLabels") or {}).get(
+            "app.kubernetes.io/component") != "rasa-pro", d["metadata"]["name"]
+
+
+def test_netpol_ingress_off_drops_8000_from_allow_ingress():
+    r, docs = render(*netpol_set("rasaPro.ingress.enabled=false"))
+    assert r.returncode == 0, r.stderr
+    allow = [d for d in docs if d["kind"] == "NetworkPolicy"
+             and d["metadata"]["name"].endswith("-allow-ingress")]
+    assert allow, "studio allow-ingress policy missing"
+    for d in allow:
+        assert 8000 not in policy_ports(d), d["metadata"]["name"]
 
 
 if __name__ == "__main__":

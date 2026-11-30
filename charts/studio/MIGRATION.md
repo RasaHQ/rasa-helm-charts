@@ -279,7 +279,8 @@ Keys are listed as set under `rasa:` in your Studio values. The subchart used
 | `rasa.podSecurityContext` | `rasaPro.podSecurityContext` (unchanged) |
 | `rasa.containerSecurityContext` | `rasaPro.securityContext` (renamed; same fields, `enabled` gates it) |
 | `rasa.automountServiceAccountToken` | `rasaPro.automountServiceAccountToken` |
-| `rasa.startupProbe` / `livenessProbe` / `readinessProbe` | `rasaPro.startupProbe` / `livenessProbe` / `readinessProbe` (unchanged) |
+| `rasa.livenessProbe` / `readinessProbe` | `rasaPro.livenessProbe` / `readinessProbe` (same shape) |
+| — (new in 3.0.0) | `rasaPro.startupProbe`, on by default: `/modelservice/health`, 10s × 30 (up to 5 min to boot) |
 | `rasa.terminationGracePeriodSeconds` | `rasaPro.terminationGracePeriodSeconds` |
 | `rasa.podAnnotations` | `rasaPro.podAnnotations` |
 | `rasa.nodeSelector` / `tolerations` / `affinity` | `rasaPro.nodeSelector` / `tolerations` / `affinity` |

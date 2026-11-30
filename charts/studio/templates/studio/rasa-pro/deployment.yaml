@@ -128,7 +128,7 @@ spec:
         {{- if .Values.rasaPro.persistence.create }}
         - name: model-data
           persistentVolumeClaim:
-            claimName: rasa-pro-data-pvc-{{ .Release.Namespace }}
+            claimName: {{ include "studio.rasaPro.pvcName" . }}
         {{- else if $workingData }}
         - name: model-data
           {{- with .Values.rasaPro.persistence.emptyDir.sizeLimit }}

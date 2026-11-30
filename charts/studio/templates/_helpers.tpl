@@ -289,6 +289,14 @@ default
 {{- end -}}
 
 {{/*
+Name of the Rasa Pro model-data PersistentVolumeClaim.
+Keep this name: a new one creates an empty claim and leaves the stored models behind.
+*/}}
+{{- define "studio.rasaPro.pvcName" -}}
+{{- printf "rasa-pro-data-pvc-%s" .Release.Namespace -}}
+{{- end -}}
+
+{{/*
 Resolve the Rasa Pro ingress host. Same precedence as the Studio App:
 global.ingressHost, else rasaPro.ingress.hostName, else empty.
 */}}

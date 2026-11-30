@@ -110,9 +110,10 @@ def test_user_env_appended():
 
 
 def test_user_env_collision_fails():
-    r, _ = render('rasaPro.env=[{"name":"RASA_LICENSE","value":"x"}]')
-    assert r.returncode != 0, "collision rendered"
-    assert "RASA_LICENSE" in r.stderr, r.stderr
+    for var in ("RASA_LICENSE", "OPENAI_API_KEY"):
+        r, _ = render('rasaPro.env=[{"name":"%s","value":"x"}]' % var)
+        assert r.returncode != 0, f"{var} collision rendered"
+        assert var in r.stderr, r.stderr
 
 
 def test_public_urls():
@@ -158,6 +159,7 @@ def test_replicas_zero_renders():
 def test_replicas_two_fails():
     r, _ = render("rasaPro.replicaCount=2")
     assert r.returncode != 0, "replicaCount=2 rendered"
+    assert "replicaCount" in r.stderr and ("must be 0 or 1" in r.stderr or "maximum" in r.stderr), r.stderr
 
 
 def test_disabled_renders_no_rasa_pro():
@@ -167,6 +169,25 @@ def test_disabled_renders_no_rasa_pro():
     assert not [d for d in docs if d["metadata"]["name"] == NAME], "Rasa Pro objects rendered"
     assert find(docs, "ConfigMap", "shared-environment") is None
     assert 'window.COPILOT_API_URL = "";' in web_client_config(docs)
+
+
+def test_stale_rasa_key_fails():
+    for extra in ("rasaPro.enabled=true", "rasaPro.enabled=false"):
+        r, _ = render('rasa={"enabled":true}', extra)
+        assert r.returncode != 0, f"stale rasa key rendered ({extra})"
+        assert "rasaPro" in r.stderr and "MIGRATION.md" in r.stderr, r.stderr
+
+
+def test_stale_rasa_null_ok():
+    r, _ = render()
+    assert r.returncode == 0, r.stderr
+
+
+def test_rasa_pro_null_fails_readably():
+    r, _ = render("rasaPro=null")
+    assert r.returncode != 0, "rasaPro=null rendered"
+    assert "rasaPro must be a map" in r.stderr, r.stderr
+    assert "nil pointer" not in r.stderr, r.stderr
 
 
 def pod_spec(docs):
@@ -266,6 +287,15 @@ def test_netpol_covers_rasa_pro():
     for suffix in ("kubelet-access", "allow-ingress"):
         assert any(8000 in policy_ports(d) for d in policies if d["metadata"]["name"].endswith("-" + suffix)), \
             f"no {suffix} policy opens port 8000 to rasa-pro"
+
+
+def test_netpol_rasa_pro_policies_select_component():
+    r, docs = render(*netpol_set())
+    assert r.returncode == 0, r.stderr
+    for suffix in ("rasa-pro-kubelet-access", "rasa-pro-allow-ingress"):
+        d = find(docs, "NetworkPolicy", "r-studio-" + suffix)
+        assert d is not None, f"no NetworkPolicy r-studio-{suffix}"
+        assert d["spec"]["podSelector"]["matchLabels"] == SELECTOR, d["spec"]["podSelector"]
 
 
 def test_netpol_without_rasa_pro_has_no_dangling_rules():

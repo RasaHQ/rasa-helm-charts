@@ -324,37 +324,62 @@ annotations:
 {{- end }}
 
 {{/*
+Chart-owned Rasa Pro variables and the rasaPro value that sets each. The single
+list behind both studio.rasaPro.env and studio.rasaPro.validate.
+*/}}
+{{- define "studio.rasaPro.ownedEnv" -}}
+- name: RASA_LICENSE
+  values: license
+- name: OPENAI_API_KEY
+  values: openaiApiKey
+{{- end -}}
+
+{{/*
 Chart-owned Rasa Pro environment, then rasaPro.env.
 */}}
 {{- define "studio.rasaPro.env" -}}
-- name: RASA_LICENSE
+{{- range (include "studio.rasaPro.ownedEnv" . | fromYamlArray) }}
+{{- $ref := index $.Values.rasaPro .values }}
+- name: {{ .name }}
   valueFrom:
     secretKeyRef:
-      name: {{ .Values.rasaPro.license.secretName | quote }}
-      key: {{ .Values.rasaPro.license.secretKey | quote }}
-- name: OPENAI_API_KEY
-  valueFrom:
-    secretKeyRef:
-      name: {{ .Values.rasaPro.openaiApiKey.secretName | quote }}
-      key: {{ .Values.rasaPro.openaiApiKey.secretKey | quote }}
+      name: {{ $ref.secretName | quote }}
+      key: {{ $ref.secretKey | quote }}
+{{- end }}
 {{- with .Values.rasaPro.env }}
 {{ include "studio.envList" . }}
 {{- end }}
 {{- end -}}
 
 {{/*
-Validate rasaPro values: the combined service is single-replica, and
+Validate rasaPro values. Every template that reads .Values.rasaPro includes
+this first, so a stale `rasa:` key or a missing `rasaPro` map fails with a
+readable message whichever template renders first. The replica and env checks
+only apply when rasaPro.enabled: the combined service is single-replica, and
 rasaPro.env must not re-declare a chart-owned variable (duplicate names break
 server-side apply and are ambiguous).
 */}}
 {{- define "studio.rasaPro.validate" -}}
+{{- if hasKey .Values "rasa" -}}
+{{- fail "`rasa:` was replaced by `rasaPro:` in chart 3.0.0. Rasa Pro is now part of this chart, not a subchart. Move your settings using the key table in MIGRATION.md, \"Rasa Pro is part of this chart\"." -}}
+{{- end -}}
+{{- /* Helm drops a null key when coalescing, so `rasaPro: null` arrives as a missing key. */ -}}
+{{- if not (kindIs "map" .Values.rasaPro) -}}
+{{- fail "rasaPro must be a map. It is missing or null: do not set `rasaPro: null`, use `rasaPro.enabled: false` to turn Rasa Pro off" -}}
+{{- end -}}
+{{- if .Values.rasaPro.enabled -}}
 {{- $replicas := .Values.rasaPro.replicaCount -}}
 {{- if not (has (int $replicas) (list 0 1)) -}}
 {{- fail (printf "rasaPro.replicaCount is %v, must be 0 or 1. The combined builder service is single-replica (Recreate strategy, ReadWriteOnce volume)" $replicas) -}}
 {{- end -}}
+{{- $owned := include "studio.rasaPro.ownedEnv" . | fromYamlArray -}}
 {{- range (.Values.rasaPro.env | default list) -}}
-{{- if has .name (list "RASA_LICENSE" "OPENAI_API_KEY") -}}
-{{- fail (printf "rasaPro.env declares %s, which the chart sets itself. Set it with rasaPro.license (RASA_LICENSE) or rasaPro.openaiApiKey (OPENAI_API_KEY) instead" .name) -}}
+{{- $name := .name -}}
+{{- range $owned -}}
+{{- if eq .name $name -}}
+{{- fail (printf "rasaPro.env declares %s, which the chart sets itself. Set it with rasaPro.%s instead" $name .values) -}}
+{{- end -}}
+{{- end -}}
 {{- end -}}
 {{- end -}}
 {{- end -}}

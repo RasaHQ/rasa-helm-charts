@@ -29,9 +29,11 @@ whole block there buried the access instructions above it.
       Also remove old jobs/sa named *-database-migration or *-db-migration.
 {{- if .Values.rasaPro.enabled }}
 
-   b) Delete the Rasa Deployment. The rasa subchart changed a selector label,
-      which Kubernetes treats as immutable, so `helm upgrade` fails without it:
-        kubectl delete deployment rasapro -n {{ .Release.Namespace }}
+   b) Delete the old `rasapro` Ingress BEFORE `helm upgrade`. Every Rasa Pro
+      object was renamed, so Helm removes the old Deployment itself, but the new
+      <release>-rasa-pro Ingress claims the same host and paths while the old one
+      still exists, and the ingress-nginx admission webhook rejects the upgrade:
+        kubectl delete ingress rasapro -n {{ .Release.Namespace }}
 {{- end }}
 
    c) Keycloak is gone. Better Auth serves login at /api/auth/*. Confirm your
@@ -42,10 +44,10 @@ whole block there buried the access instructions above it.
 
    d) Old values keys are IGNORED, not rejected, so anything left under them is
       silently dropped: backend (now app), webClient (now app.webClient),
-      keycloak, config.keycloak, config.database.keycloakDatabaseName,
-      rasa.rasa.<deployment key> (now rasa.<key>), and additional* (now
-      extra*): additionalDeploymentLabels, additionalContainers,
-      additionalAnnotations.
+      keycloak, config.keycloak, config.database.keycloakDatabaseName, and
+      additional* (now extra*): additionalDeploymentLabels,
+      additionalContainers, additionalAnnotations. The old rasa: block is
+      rejected (now rasaPro:), see MIGRATION.md.
 
    Full migration guide, including every removed and renamed key:
    https://github.com/RasaHQ/rasa-helm-charts/blob/main/charts/studio/MIGRATION.md

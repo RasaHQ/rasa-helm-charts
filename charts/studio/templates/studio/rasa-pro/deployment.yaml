@@ -1,5 +1,5 @@
-{{- if .Values.rasaPro.enabled }}
 {{- include "studio.rasaPro.validate" . -}}
+{{- if .Values.rasaPro.enabled }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:

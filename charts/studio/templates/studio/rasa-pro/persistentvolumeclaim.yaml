@@ -1,3 +1,4 @@
+{{- include "studio.rasaPro.validate" . -}}
 {{- if and .Values.rasaPro.enabled .Values.rasaPro.persistence.create }}
 {{- if kindIs "invalid" .Values.rasaPro.persistence.storageClassName }}
 {{- fail "rasaPro.persistence.storageClassName is required when rasaPro.persistence.create is true. Set it to a class from `kubectl get storageclass`, or \"\" for a classless PersistentVolume" }}

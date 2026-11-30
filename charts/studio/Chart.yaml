@@ -2,11 +2,10 @@ apiVersion: v2
 name: studio
 description: A Rasa Studio Helm chart for Kubernetes
 type: application
-# Minimum Kubernetes version. Mirrors the rasa subchart's floor -- Helm does not
-# enforce a subchart's kubeVersion, so it has to be repeated here. The `-0`
-# suffix lets pre-release cluster versions satisfy the constraint.
+# Minimum Kubernetes version, enforced by Helm at install time. The `-0` suffix
+# lets pre-release cluster versions satisfy the constraint.
 kubeVersion: ">=1.31.0-0"
-version: 3.0.0-rc.69
+version: 3.0.0-rc.70
 appVersion: "2.0.0-latest"
 home: https://helm.rasa.com
 sources:

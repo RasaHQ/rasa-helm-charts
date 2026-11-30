@@ -168,6 +168,67 @@ def test_disabled_renders_no_rasa_pro():
     assert 'window.COPILOT_API_URL = "";' in web_client_config(docs)
 
 
+def pod_spec(docs):
+    return rasa_deployment(docs)["spec"]["template"]["spec"]
+
+
+def test_extra_containers_and_volumes():
+    r, docs = render(
+        'rasaPro.initContainers=[{"name":"init-x","image":"busybox:1.36"}]',
+        'rasaPro.extraContainers=[{"name":"side","image":"busybox:1.36"}]',
+        'rasaPro.extraVolumes=[{"name":"scratch","emptyDir":{}}]',
+        'rasaPro.extraVolumeMounts=[{"name":"scratch","mountPath":"/scratch"}]',
+        'rasaPro.persistence={"create":true,"storageClassName":"gp3"}',
+    )
+    assert r.returncode == 0, r.stderr
+    spec = pod_spec(docs)
+    assert [c["name"] for c in spec["initContainers"]] == ["init-x"]
+    assert [c["name"] for c in spec["containers"]] == ["rasa-pro", "side"]
+    mounts = spec["containers"][0]["volumeMounts"]
+    assert [m["name"] for m in mounts] == ["model-data", "scratch"], mounts
+    assert [v["name"] for v in spec["volumes"]] == ["model-data", "scratch"]
+
+
+def test_extra_volumes_without_persistence():
+    r, docs = render(
+        'rasaPro.extraVolumes=[{"name":"scratch","emptyDir":{}}]',
+        'rasaPro.extraVolumeMounts=[{"name":"scratch","mountPath":"/scratch"}]',
+    )
+    assert r.returncode == 0, r.stderr
+    spec = pod_spec(docs)
+    assert [v["name"] for v in spec["volumes"]] == ["scratch"]
+    assert [m["name"] for m in spec["containers"][0]["volumeMounts"]] == ["scratch"]
+
+
+def test_startup_probe():
+    r, docs = render()
+    assert r.returncode == 0, r.stderr
+    c = pod_spec(docs)["containers"][0]
+    assert c["startupProbe"]["httpGet"]["path"] == "/modelservice/health"
+    assert c["startupProbe"]["failureThreshold"] == 30
+    assert c["livenessProbe"]["initialDelaySeconds"] == 0
+    assert c["readinessProbe"]["initialDelaySeconds"] == 0
+
+
+def test_shared_env_checksum_changes():
+    def checksum(*args):
+        r, docs = render(*args)
+        assert r.returncode == 0, r.stderr
+        ann = rasa_deployment(docs)["spec"]["template"]["metadata"]["annotations"]
+        return ann["checksum/shared-environment"]
+    assert checksum('config.connectionType="http"') != checksum('config.connectionType="https"')
+
+
+def test_restricted_pss_defaults():
+    r, docs = render()
+    assert r.returncode == 0, r.stderr
+    sc = pod_spec(docs)["containers"][0]["securityContext"]
+    assert sc["runAsNonRoot"] is True
+    assert sc["allowPrivilegeEscalation"] is False
+    assert sc["capabilities"]["drop"] == ["ALL"]
+    assert sc["seccompProfile"]["type"] == "RuntimeDefault"
+
+
 if __name__ == "__main__":
     failed = 0
     for name, fn in list(globals().items()):

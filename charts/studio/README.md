@@ -1128,6 +1128,9 @@ changes need work outside your values file.
 | rasaPro.enabled | bool | Deploy the Rasa Pro combined builder service. Set to `false` to use an external one and point `app.env` / `app.webClient.config` at it. | `true` |
 | rasaPro.env | list | Extra environment variables, appended after the chart-owned `RASA_LICENSE` and `OPENAI_API_KEY`. Re-declaring either of those fails the render. | `[]` |
 | rasaPro.envFrom | list | Extra `envFrom` sources, appended after the `shared-environment` ConfigMap. | `[]` |
+| rasaPro.extraContainers | list | Sidecar containers, rendered verbatim after the `rasa-pro` container. | `[]` |
+| rasaPro.extraVolumeMounts | list | Extra volumeMounts for the `rasa-pro` container, appended after the chart-owned ones. | `[]` |
+| rasaPro.extraVolumes | list | Extra pod volumes, rendered verbatim after the chart-owned ones. | `[]` |
 | rasaPro.image.pullPolicy | string |  | `"IfNotPresent"` |
 | rasaPro.image.repository | string | The combined service needs the full Rasa Pro image. The lite image does not ship the Copilot docs index yet. | `"europe-west3-docker.pkg.dev/rasa-releases/rasa-pro/rasa-pro"` |
 | rasaPro.image.tag | string | Rasa Pro image tag. | `"3.22.0rc1"` |
@@ -1137,13 +1140,14 @@ changes need work outside your values file.
 | rasaPro.ingress.hostName | string | Ingress host. `global.ingressHost` wins when set. The model-service and Copilot URLs are derived from the resolved host. | `""` |
 | rasaPro.ingress.labels | object |  | `{}` |
 | rasaPro.ingress.tls | list |  | `[]` |
+| rasaPro.initContainers | list | Init containers, rendered verbatim. Give each a restricted securityContext. | `[]` |
 | rasaPro.license | object | Rasa Pro licence, exposed as `RASA_LICENSE`. | `{"secretKey":"RASA_PRO_LICENSE_SECRET_KEY","secretName":"studio-secrets"}` |
 | rasaPro.livenessProbe.enabled | bool |  | `true` |
 | rasaPro.livenessProbe.failureThreshold | int |  | `6` |
 | rasaPro.livenessProbe.httpGet.path | string |  | `"/modelservice/health"` |
 | rasaPro.livenessProbe.httpGet.port | int |  | `8000` |
 | rasaPro.livenessProbe.httpGet.scheme | string |  | `"HTTP"` |
-| rasaPro.livenessProbe.initialDelaySeconds | int |  | `30` |
+| rasaPro.livenessProbe.initialDelaySeconds | int |  | `0` |
 | rasaPro.livenessProbe.periodSeconds | int |  | `15` |
 | rasaPro.livenessProbe.successThreshold | int |  | `1` |
 | rasaPro.livenessProbe.terminationGracePeriodSeconds | int |  | `30` |
@@ -1161,7 +1165,7 @@ changes need work outside your values file.
 | rasaPro.readinessProbe.httpGet.path | string |  | `"/modelservice/health"` |
 | rasaPro.readinessProbe.httpGet.port | int |  | `8000` |
 | rasaPro.readinessProbe.httpGet.scheme | string |  | `"HTTP"` |
-| rasaPro.readinessProbe.initialDelaySeconds | int |  | `30` |
+| rasaPro.readinessProbe.initialDelaySeconds | int |  | `0` |
 | rasaPro.readinessProbe.periodSeconds | int |  | `15` |
 | rasaPro.readinessProbe.successThreshold | int |  | `1` |
 | rasaPro.readinessProbe.timeoutSeconds | int |  | `5` |
@@ -1177,6 +1181,7 @@ changes need work outside your values file.
 | rasaPro.serviceAccount.annotations | object |  | `{}` |
 | rasaPro.serviceAccount.create | bool |  | `true` |
 | rasaPro.serviceAccount.name | string | Name of the ServiceAccount. Defaults to the Rasa Pro fullname when `create` is true. | `""` |
+| rasaPro.startupProbe | object | Gives the service up to periodSeconds * failureThreshold (300s) to start before liveness takes over, hence initialDelaySeconds 0 below. | `{"enabled":true,"failureThreshold":30,"httpGet":{"path":"/modelservice/health","port":8000},"periodSeconds":10}` |
 | rasaPro.terminationGracePeriodSeconds | int |  | `30` |
 | rasaPro.tolerations | list |  | `[]` |
 | repository | string | Image repository for Studio. | `"europe-west3-docker.pkg.dev/rasa-releases/studio/"` |

@@ -958,13 +958,23 @@ rasaPro:
     seccompProfile:
       type: RuntimeDefault
 
+  # -- Gives the service up to periodSeconds * failureThreshold (300s) to start
+  # before liveness takes over, hence initialDelaySeconds 0 below.
+  startupProbe:
+    enabled: true
+    httpGet:
+      path: /modelservice/health
+      port: 8000
+    periodSeconds: 10
+    failureThreshold: 30
+
   livenessProbe:
     enabled: true
     httpGet:
       path: /modelservice/health
       port: 8000
       scheme: HTTP
-    initialDelaySeconds: 30
+    initialDelaySeconds: 0
     periodSeconds: 15
     successThreshold: 1
     timeoutSeconds: 5
@@ -977,7 +987,7 @@ rasaPro:
       path: /modelservice/health
       port: 8000
       scheme: HTTP
-    initialDelaySeconds: 30
+    initialDelaySeconds: 0
     periodSeconds: 15
     successThreshold: 1
     timeoutSeconds: 5
@@ -988,6 +998,15 @@ rasaPro:
   resources: {}
 
   terminationGracePeriodSeconds: 30
+
+  # -- Init containers, rendered verbatim. Give each a restricted securityContext.
+  initContainers: []
+  # -- Sidecar containers, rendered verbatim after the `rasa-pro` container.
+  extraContainers: []
+  # -- Extra pod volumes, rendered verbatim after the chart-owned ones.
+  extraVolumes: []
+  # -- Extra volumeMounts for the `rasa-pro` container, appended after the chart-owned ones.
+  extraVolumeMounts: []
 
   nodeSelector: {}
   tolerations: []

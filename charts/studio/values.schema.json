@@ -631,6 +631,34 @@
           "description": "Extra envFrom sources, appended after shared-environment.",
           "type": "array"
         },
+        "startupProbe": {
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            }
+          }
+        },
+        "initContainers": {
+          "description": "Init containers, rendered verbatim.",
+          "type": "array",
+          "items": {"type": "object"}
+        },
+        "extraContainers": {
+          "description": "Sidecar containers, rendered verbatim after the rasa-pro container.",
+          "type": "array",
+          "items": {"type": "object"}
+        },
+        "extraVolumes": {
+          "description": "Extra pod volumes, appended after the chart-owned ones.",
+          "type": "array",
+          "items": {"type": "object"}
+        },
+        "extraVolumeMounts": {
+          "description": "Extra volumeMounts for the rasa-pro container, appended after the chart-owned ones.",
+          "type": "array",
+          "items": {"type": "object"}
+        },
         "ingress": {
           "type": "object",
           "properties": {

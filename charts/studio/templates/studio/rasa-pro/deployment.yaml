@@ -24,7 +24,7 @@ spec:
   template:
     metadata:
       annotations:
-        checksum/config: {{ include (print $.Template.BasePath "/shared-env-configmap.yaml") . | sha256sum }}
+        checksum/shared-environment: {{ include (print $.Template.BasePath "/shared-env-configmap.yaml") . | sha256sum }}
         {{- with .Values.rasaPro.podAnnotations }}
         {{- toYaml . | nindent 8 }}
         {{- end }}
@@ -51,6 +51,10 @@ spec:
       securityContext:
         {{- omit .Values.rasaPro.podSecurityContext "enabled" | toYaml | nindent 8 }}
       {{- end }}
+      {{- with .Values.rasaPro.initContainers }}
+      initContainers:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
       containers:
         - name: rasa-pro
           {{- if .Values.rasaPro.securityContext.enabled }}
@@ -75,6 +79,10 @@ spec:
             {{- with .Values.rasaPro.envFrom }}
             {{- toYaml . | nindent 12 }}
             {{- end }}
+          {{- if .Values.rasaPro.startupProbe.enabled }}
+          startupProbe:
+            {{- omit .Values.rasaPro.startupProbe "enabled" | toYaml | nindent 12 }}
+          {{- end }}
           {{- if .Values.rasaPro.livenessProbe.enabled }}
           livenessProbe:
             {{- omit .Values.rasaPro.livenessProbe "enabled" | toYaml | nindent 12 }}
@@ -85,11 +93,19 @@ spec:
           {{- end }}
           resources:
             {{- toYaml .Values.rasaPro.resources | nindent 12 }}
-          {{- if .Values.rasaPro.persistence.create }}
+          {{- if or .Values.rasaPro.persistence.create .Values.rasaPro.extraVolumeMounts }}
           volumeMounts:
+            {{- if .Values.rasaPro.persistence.create }}
             - name: model-data
               mountPath: /app/working-data
+            {{- end }}
+            {{- with .Values.rasaPro.extraVolumeMounts }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
           {{- end }}
+        {{- with .Values.rasaPro.extraContainers }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
       {{- with .Values.rasaPro.nodeSelector }}
       nodeSelector:
         {{- toYaml . | nindent 8 }}
@@ -102,10 +118,15 @@ spec:
       tolerations:
         {{- toYaml . | nindent 8 }}
       {{- end }}
-      {{- if .Values.rasaPro.persistence.create }}
+      {{- if or .Values.rasaPro.persistence.create .Values.rasaPro.extraVolumes }}
       volumes:
+        {{- if .Values.rasaPro.persistence.create }}
         - name: model-data
           persistentVolumeClaim:
             claimName: rasa-pro-data-pvc-{{ .Release.Namespace }}
+        {{- end }}
+        {{- with .Values.rasaPro.extraVolumes }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
       {{- end }}
 {{- end }}

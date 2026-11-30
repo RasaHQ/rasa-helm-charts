@@ -283,7 +283,7 @@ Keys are listed as set under `rasa:` in your Studio values. The subchart used
 | — (new in 3.0.0) | `rasaPro.startupProbe`, on by default: `/modelservice/health`, 10s × 30 (up to 5 min to boot) |
 | `rasa.terminationGracePeriodSeconds` | `rasaPro.terminationGracePeriodSeconds` |
 | `rasa.podAnnotations` | `rasaPro.podAnnotations` |
-| `rasa.nodeSelector` / `tolerations` / `affinity` | `rasaPro.nodeSelector` / `tolerations` / `affinity` |
+| `rasa.nodeSelector` / `tolerations` / `affinity` | `rasaPro.nodeSelector` / `tolerations` / `affinity`. New: when empty, Rasa Pro now inherits `config.nodeSelector` / `tolerations` / `affinity`, which the old subchart ignored. Set the `rasaPro` key to keep Rasa Pro off a node pool you pinned Studio to. |
 | `rasa.service.port` / `annotations` | `rasaPro.service.port` / `annotations` |
 | `rasa.service.{type,targetPort,nodePort,loadBalancerIP,externalTrafficPolicy}` | removed. The Service is always `ClusterIP` and targets container port 8000 |
 | `rasa.ingress.enabled` / `labels` / `tls` | `rasaPro.ingress.enabled` / `labels` / `tls` |

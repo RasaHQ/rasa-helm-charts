@@ -234,6 +234,25 @@ tolerations:
 
 
 {{/*
+Rasa Pro pod scheduling configuration: each rasaPro.* key wins, else the
+config.* default. Whole-key replacement, never merged.
+*/}}
+{{- define "studio.rasaPro.scheduling" -}}
+{{- with (.Values.rasaPro.nodeSelector | default .Values.config.nodeSelector) }}
+nodeSelector:
+  {{- toYaml . | nindent 2 }}
+{{- end }}
+{{- with (.Values.rasaPro.affinity | default .Values.config.affinity) }}
+affinity:
+  {{- toYaml . | nindent 2 }}
+{{- end }}
+{{- with (.Values.rasaPro.tolerations | default .Values.config.tolerations) }}
+tolerations:
+  {{- toYaml . | nindent 2 }}
+{{- end }}
+{{- end }}
+
+{{/*
 Studio App migration pod scheduling configuration
 */}}
 {{- define "studio.app.migration.scheduling" -}}

@@ -323,6 +323,25 @@ def test_startup_probe():
     assert c["readinessProbe"]["initialDelaySeconds"] == 0
 
 
+def test_scheduling_falls_back_to_config():
+    tol = [{"key": "dedicated", "operator": "Exists"}]
+    r, docs = render('config.nodeSelector={"pool":"studio"}', f"config.tolerations={json.dumps(tol)}")
+    assert r.returncode == 0, r.stderr
+    spec = pod_spec(docs)
+    assert spec["nodeSelector"] == {"pool": "studio"}
+    assert spec["tolerations"] == tol
+    assert "affinity" not in spec
+
+
+def test_scheduling_rasa_pro_key_wins_whole():
+    r, docs = render('config.nodeSelector={"pool":"studio"}', 'rasaPro.nodeSelector={"pool":"gpu"}',
+                     'config.tolerations=[{"key":"a","operator":"Exists"}]', "rasaPro.tolerations=[]")
+    assert r.returncode == 0, r.stderr
+    spec = pod_spec(docs)
+    assert spec["nodeSelector"] == {"pool": "gpu"}  # replaced, not merged
+    assert spec["tolerations"] == [{"key": "a", "operator": "Exists"}]  # empty rasaPro key falls back
+
+
 def test_shared_env_checksum_changes():
     def checksum(*args):
         r, docs = render(*args)

@@ -1016,6 +1016,12 @@ rasaPro:
   # -- Extra volumeMounts for the `rasa-pro` container, appended after the chart-owned ones.
   extraVolumeMounts: []
 
+  # -- Node selector for the Rasa Pro pod. Empty falls back to `config.nodeSelector`;
+  # set, it replaces it (no merge).
   nodeSelector: {}
+  # -- Tolerations for the Rasa Pro pod. Empty falls back to `config.tolerations`;
+  # set, it replaces it (no merge).
   tolerations: []
+  # -- Affinity for the Rasa Pro pod. Empty falls back to `config.affinity`;
+  # set, it replaces it (no merge).
   affinity: {}

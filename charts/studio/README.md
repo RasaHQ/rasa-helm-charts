@@ -1098,7 +1098,7 @@ changes need work outside your values file.
 | networkPolicy.enabled | bool | Whether to enable network policies. Only explicitly allowed traffic is permitted. | `false` |
 | networkPolicy.nodeCIDR | list | Node IP ranges allowed to reach pods. Required for kubelet probes when enabled. | `[]` |
 | podLabels | object | Labels to add to all Studio pod(s) | `{}` |
-| rasaPro.affinity | object |  | `{}` |
+| rasaPro.affinity | object | Affinity for the Rasa Pro pod. Empty falls back to `config.affinity`; set, it replaces it (no merge). | `{}` |
 | rasaPro.automountServiceAccountToken | bool |  | `false` |
 | rasaPro.enabled | bool | Deploy the Rasa Pro combined builder service. Set to `false` to use an external one and point `app.env` / `app.webClient.config` at it. | `true` |
 | rasaPro.env | list | Extra environment variables, appended after the chart-owned `RASA_LICENSE` and `OPENAI_API_KEY`. Re-declaring either of those fails the render. | `[]` |
@@ -1127,7 +1127,7 @@ changes need work outside your values file.
 | rasaPro.livenessProbe.successThreshold | int |  | `1` |
 | rasaPro.livenessProbe.terminationGracePeriodSeconds | int |  | `30` |
 | rasaPro.livenessProbe.timeoutSeconds | int |  | `5` |
-| rasaPro.nodeSelector | object |  | `{}` |
+| rasaPro.nodeSelector | object | Node selector for the Rasa Pro pod. Empty falls back to `config.nodeSelector`; set, it replaces it (no merge). | `{}` |
 | rasaPro.openaiApiKey | object | OpenAI API key, exposed as `OPENAI_API_KEY`. | `{"secretKey":"OPENAI_API_KEY_SECRET_KEY","secretName":"studio-secrets"}` |
 | rasaPro.persistence.create | bool | Mount a PersistentVolumeClaim at `/app/working-data`, where the combined builder service keeps trained models, agents and Copilot history. Off by default. Then `/app/working-data` is an `emptyDir`, which survives container restarts but is lost when the pod is replaced (every `helm upgrade` that changes the pod, rescheduling, node loss). Turn this on for a PVC, or send models to object storage with `RASA_REMOTE_STORAGE`. If you mount your own volume at `/app/working-data` via `extraVolumeMounts`, the chart adds no emptyDir. See "Model Storage" in the chart README. | `false` |
 | rasaPro.persistence.emptyDir.sizeLimit | string | Cap for the default `emptyDir` (e.g. `10Gi`), used when `create` is false. Empty means no cap: the volume can grow until the node runs low on disk and evicts pods. | `""` |
@@ -1159,6 +1159,6 @@ changes need work outside your values file.
 | rasaPro.serviceAccount.name | string | Name of the ServiceAccount. Defaults to the Rasa Pro fullname when `create` is true. | `""` |
 | rasaPro.startupProbe | object | Gives the service up to periodSeconds * failureThreshold (300s) to start before liveness takes over, hence initialDelaySeconds 0 below. Keep it enabled, or raise the liveness `initialDelaySeconds`: liveness starts at 0 and would restart the pod before it has finished starting. | `{"enabled":true,"failureThreshold":30,"httpGet":{"path":"/modelservice/health","port":8000},"periodSeconds":10}` |
 | rasaPro.terminationGracePeriodSeconds | int |  | `30` |
-| rasaPro.tolerations | list |  | `[]` |
+| rasaPro.tolerations | list | Tolerations for the Rasa Pro pod. Empty falls back to `config.tolerations`; set, it replaces it (no merge). | `[]` |
 | repository | string | Image repository for Studio. | `"europe-west3-docker.pkg.dev/rasa-releases/studio/"` |
 | tag | string | Overrides the image tag for all Studio images (unified studio image; Studio ≥ 2.0.0). Empty (default) uses the chart's appVersion. Set an exact, immutable tag to pin deployments independently of chart upgrades. | `""` |

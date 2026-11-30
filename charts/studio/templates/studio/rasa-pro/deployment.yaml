@@ -111,18 +111,7 @@ spec:
         {{- with .Values.rasaPro.extraContainers }}
         {{- toYaml . | nindent 8 }}
         {{- end }}
-      {{- with .Values.rasaPro.nodeSelector }}
-      nodeSelector:
-        {{- toYaml . | nindent 8 }}
-      {{- end }}
-      {{- with .Values.rasaPro.affinity }}
-      affinity:
-        {{- toYaml . | nindent 8 }}
-      {{- end }}
-      {{- with .Values.rasaPro.tolerations }}
-      tolerations:
-        {{- toYaml . | nindent 8 }}
-      {{- end }}
+      {{- include "studio.rasaPro.scheduling" . | nindent 6 }}
       {{- if or $workingData .Values.rasaPro.extraVolumes }}
       volumes:
         {{- if .Values.rasaPro.persistence.create }}

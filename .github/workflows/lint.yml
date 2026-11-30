@@ -79,6 +79,16 @@ jobs:
         helm lint --strict charts/rasa
         helm lint --strict charts/op-kits
 
+    - name: Install Python
+      uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+      with:
+        python-version: '3.14.7'
+
+    - name: Studio Rasa Pro render tests
+      run: |
+        pip install PyYAML
+        python charts/studio/ci/rasa-pro-test.py
+
   kube-linter:
     if: ${{ !contains(github.event.pull_request.labels.*.name, 'automated') }}
     runs-on: ubuntu-26.04

@@ -98,15 +98,27 @@ def test_chart_owned_env():
         "name": "studio-secrets", "key": "RASA_PRO_LICENSE_SECRET_KEY"}
     assert e["OPENAI_API_KEY"]["valueFrom"]["secretKeyRef"] == {
         "name": "studio-secrets", "key": "OPENAI_API_KEY_SECRET_KEY"}
-    ef = d["spec"]["template"]["spec"]["containers"][0]["envFrom"]
-    assert ef[0] == {"configMapRef": {"name": "shared-environment"}}, ef
+    port = find(docs, "Service", "r-studio-app")["spec"]["ports"][0]["port"]
+    assert e["STUDIO_AUTH_URL"]["value"] == f"http://r-studio-app:{port}", e["STUDIO_AUTH_URL"]
+    assert "envFrom" not in d["spec"]["template"]["spec"]["containers"][0]
+    assert find(docs, "ConfigMap", "shared-environment") is None
 
 
 def test_user_env_appended():
     r, docs = render('rasaPro.env=[{"name":"FOO","value":"bar"}]')
     assert r.returncode == 0, r.stderr
     names = [e["name"] for e in rasa_deployment(docs)["spec"]["template"]["spec"]["containers"][0]["env"]]
-    assert names == ["RASA_LICENSE", "OPENAI_API_KEY", "FOO"], names
+    assert names == ["RASA_LICENSE", "OPENAI_API_KEY", "RASA_MODEL_SERVER_BASE_URL", "CORS_ORIGINS",
+                     "STUDIO_AUTH_URL", "FOO"], names
+
+
+def test_user_env_overrides_derived_vars():
+    for var in ("RASA_MODEL_SERVER_BASE_URL", "CORS_ORIGINS", "STUDIO_AUTH_URL"):
+        r, docs = render('rasaPro.env=[{"name":"%s","value":"https://override"}]' % var)
+        assert r.returncode == 0, r.stderr
+        entries = [x for x in rasa_deployment(docs)["spec"]["template"]["spec"]["containers"][0]["env"]
+                   if x["name"] == var]
+        assert entries == [{"name": var, "value": "https://override"}], entries  # one entry, the user's
 
 
 def test_user_env_collision_fails():
@@ -123,8 +135,9 @@ def test_public_urls():
     cfg = web_client_config(docs)
     assert 'window.MS_API_URL = "http://models.example.com";' in cfg, cfg
     assert 'window.COPILOT_API_URL = "http://models.example.com/builderservice";' in cfg, cfg
-    shared = find(docs, "ConfigMap", "shared-environment")
-    assert shared["data"]["RASA_MODEL_SERVER_BASE_URL"] == "http://models.example.com/modelservice"
+    e = env(rasa_deployment(docs))
+    assert e["RASA_MODEL_SERVER_BASE_URL"]["value"] == "http://models.example.com/modelservice"
+    assert e["CORS_ORIGINS"]["value"] == "http://studio.example.com"
 
 
 def test_ingress_paths():
@@ -342,13 +355,13 @@ def test_scheduling_rasa_pro_key_wins_whole():
     assert spec["tolerations"] == [{"key": "a", "operator": "Exists"}]  # empty rasaPro key falls back
 
 
-def test_shared_env_checksum_changes():
-    def checksum(*args):
+def test_connection_type_changes_pod_env():
+    # Inline env is part of the pod template, so a URL change rolls the pod without a checksum.
+    def url(*args):
         r, docs = render(*args)
         assert r.returncode == 0, r.stderr
-        ann = rasa_deployment(docs)["spec"]["template"]["metadata"]["annotations"]
-        return ann["checksum/shared-environment"]
-    assert checksum('config.connectionType="http"') != checksum('config.connectionType="https"')
+        return env(rasa_deployment(docs))["RASA_MODEL_SERVER_BASE_URL"]["value"]
+    assert url('config.connectionType="http"') != url('config.connectionType="https"')
 
 
 def test_restricted_pss_defaults():

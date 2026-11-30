@@ -362,7 +362,21 @@ list behind both studio.rasaPro.env and studio.rasaPro.validate.
 {{- end -}}
 
 {{/*
-Chart-owned Rasa Pro environment, then rasaPro.env.
+Derived Rasa Pro variables. Unlike the owned ones, rasaPro.env may override
+each: a user entry with the same name replaces the chart's.
+*/}}
+{{- define "studio.rasaPro.derivedEnv" -}}
+- name: RASA_MODEL_SERVER_BASE_URL
+  value: {{ printf "%s/modelservice" (include "studio.rasaPro.publicUrl" .) | quote }}
+- name: CORS_ORIGINS
+  value: {{ include "studio.webClientUrl" . | quote }}
+- name: STUDIO_AUTH_URL
+  value: {{ printf "http://%s-app:%v" (include "studio.fullname" .) .Values.app.service.port | quote }}
+{{- end -}}
+
+{{/*
+Chart-owned Rasa Pro environment, then derived variables rasaPro.env does not
+override, then rasaPro.env.
 */}}
 {{- define "studio.rasaPro.env" -}}
 {{- range (include "studio.rasaPro.ownedEnv" . | fromYamlArray) }}
@@ -372,6 +386,16 @@ Chart-owned Rasa Pro environment, then rasaPro.env.
     secretKeyRef:
       name: {{ $ref.secretName | quote }}
       key: {{ $ref.secretKey | quote }}
+{{- end }}
+{{- $userNames := list }}
+{{- range (.Values.rasaPro.env | default list) }}
+{{- $userNames = append $userNames .name }}
+{{- end }}
+{{- range (include "studio.rasaPro.derivedEnv" . | fromYamlArray) }}
+{{- if not (has .name $userNames) }}
+- name: {{ .name }}
+  value: {{ .value | quote }}
+{{- end }}
 {{- end }}
 {{- with .Values.rasaPro.env }}
 {{ include "studio.envList" . }}

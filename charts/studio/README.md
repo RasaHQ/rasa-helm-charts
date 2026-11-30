@@ -301,8 +301,8 @@ When `rasaPro.enabled: true`, the chart configures Rasa Pro to:
 - Read the license and OpenAI API key from `studio-secrets` (`rasaPro.license`, `rasaPro.openaiApiKey`)
 - Expose the model server at `/modelservice` and the builder at `/builderservice` on the shared ingress host
 - Use `/modelservice/health` for the startup, liveness and readiness probes on port `8000`
-- Inject `RASA_MODEL_SERVER_BASE_URL` and `CORS_ORIGINS` via the `shared-environment` ConfigMap, derived from `config.connectionType`, the ingress host, and `/modelservice`
-- Inject `STUDIO_AUTH_URL` (in-cluster Studio app service URL) via the same ConfigMap, so the model service can introspect Studio sessions for authentication
+- Set `RASA_MODEL_SERVER_BASE_URL` and `CORS_ORIGINS` in the container env, derived from `config.connectionType`, the ingress host, and `/modelservice`
+- Set `STUDIO_AUTH_URL` (in-cluster Studio app service URL) the same way, so the model service can introspect Studio sessions for authentication
 - Set `window.MS_API_URL` on the web client to the model service external host (without the ingress path prefix)
 - Set `window.COPILOT_API_URL` on the web client to the same host plus `/builderservice`
 - Run one replica with a `Recreate` update strategy. `rasaPro.replicaCount` must be `0` (paused) or `1`; any other value fails the render
@@ -355,7 +355,7 @@ and evaluate agents. They are served by the same combined builder service as
   turn on `rasaPro.persistence` — see [Model Storage](#model-storage).
 - **Environment.** The builder has no settings of its own. It reads the licence
   and model key the model service already has, and the browser calls it
-  directly, so `CORS_ORIGINS` from the `shared-environment` ConfigMap applies to
+  directly, so the chart's `CORS_ORIGINS` applies to
   it too. Keep `STUDIO_AUTH_URL` set: without it every protected model service
   route answers 503, and Copilot cannot train or deploy.
 
@@ -383,7 +383,7 @@ rasaPro:
       value: "aws"
 ```
 
-`rasaPro.envFrom` adds `envFrom` sources after the `shared-environment` ConfigMap.
+`rasaPro.envFrom` adds `envFrom` sources. To override `RASA_MODEL_SERVER_BASE_URL`, `CORS_ORIGINS` or `STUDIO_AUTH_URL`, set the same name in `rasaPro.env`: it replaces the chart's entry. `envFrom` cannot override them, because container `env` always wins over `envFrom`.
 
 ### Init and extra containers
 
@@ -1102,7 +1102,7 @@ changes need work outside your values file.
 | rasaPro.automountServiceAccountToken | bool |  | `false` |
 | rasaPro.enabled | bool | Deploy the Rasa Pro combined builder service. Set to `false` to use an external one and point `app.env` / `app.webClient.config` at it. | `true` |
 | rasaPro.env | list | Extra environment variables, appended after the chart-owned `RASA_LICENSE` and `OPENAI_API_KEY`. Re-declaring either of those fails the render. | `[]` |
-| rasaPro.envFrom | list | Extra `envFrom` sources, appended after the `shared-environment` ConfigMap. | `[]` |
+| rasaPro.envFrom | list | Extra `envFrom` sources. They cannot override the chart's `env` entries; use `rasaPro.env` for that. | `[]` |
 | rasaPro.extraContainers | list | Sidecar containers, rendered verbatim after the `rasa-pro` container. | `[]` |
 | rasaPro.extraVolumeMounts | list | Extra volumeMounts for the `rasa-pro` container, appended after the chart-owned ones. | `[]` |
 | rasaPro.extraVolumes | list | Extra pod volumes, rendered verbatim after the chart-owned ones. | `[]` |

@@ -890,7 +890,7 @@ rasaPro:
   # -- Extra environment variables, appended after the chart-owned `RASA_LICENSE`
   # and `OPENAI_API_KEY`. Re-declaring either of those fails the render.
   env: []
-  # -- Extra `envFrom` sources, appended after the `shared-environment` ConfigMap.
+  # -- Extra `envFrom` sources. They cannot override the chart's `env` entries; use `rasaPro.env` for that.
   envFrom: []
 
   service:

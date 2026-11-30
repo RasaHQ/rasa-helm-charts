@@ -23,11 +23,10 @@ spec:
       {{- include "studio.rasaPro.selectorLabels" . | nindent 6 }}
   template:
     metadata:
+      {{- with .Values.rasaPro.podAnnotations }}
       annotations:
-        checksum/shared-environment: {{ include (print $.Template.BasePath "/shared-env-configmap.yaml") . | sha256sum }}
-        {{- with .Values.rasaPro.podAnnotations }}
         {{- toYaml . | nindent 8 }}
-        {{- end }}
+      {{- end }}
       labels:
         {{- include "studio.rasaPro.selectorLabels" . | nindent 8 }}
         {{- if .Values.podLabels }}
@@ -73,12 +72,10 @@ spec:
               protocol: TCP
           env:
             {{- include "studio.rasaPro.env" . | nindent 12 }}
+          {{- with .Values.rasaPro.envFrom }}
           envFrom:
-            - configMapRef:
-                name: shared-environment
-            {{- with .Values.rasaPro.envFrom }}
             {{- toYaml . | nindent 12 }}
-            {{- end }}
+          {{- end }}
           {{- if .Values.rasaPro.startupProbe.enabled }}
           startupProbe:
             {{- omit .Values.rasaPro.startupProbe "enabled" | toYaml | nindent 12 }}

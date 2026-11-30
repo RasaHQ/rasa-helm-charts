@@ -629,7 +629,7 @@
           "type": "array"
         },
         "envFrom": {
-          "description": "Extra envFrom sources, appended after shared-environment.",
+          "description": "Extra envFrom sources for the Rasa Pro container.",
           "type": "array"
         },
         "startupProbe": {

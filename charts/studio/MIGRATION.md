@@ -272,7 +272,7 @@ Keys are listed as set under `rasa:` in your Studio values. The subchart used
 | `rasa.overrideEnv` license / OpenAI entries | `rasaPro.license` / `rasaPro.openaiApiKey` |
 | other `rasa.overrideEnv` entries | `rasaPro.env` |
 | `rasa.extraEnv` (2.x: `additionalEnv`) | `rasaPro.env` |
-| `rasa.envFrom` | `rasaPro.envFrom` (the chart always adds `shared-environment` first) |
+| `rasa.envFrom` | `rasaPro.envFrom`. The `shared-environment` ConfigMap is gone: `RASA_MODEL_SERVER_BASE_URL`, `CORS_ORIGINS` and `STUDIO_AUTH_URL` are set in the container `env`. To override one, set it in `rasaPro.env`; an `envFrom` source cannot override it. |
 | `rasa.initContainers` | `rasaPro.initContainers` |
 | `rasa.extraContainers` (2.x: `additionalContainers`) | `rasaPro.extraContainers` |
 | `rasa.extraVolumes` / `extraVolumeMounts` (2.x: `volumes` / `volumeMounts`) | `rasaPro.extraVolumes` / `rasaPro.extraVolumeMounts` |

@@ -86,7 +86,7 @@ jobs:
 
     - name: Studio Rasa Pro render tests
       run: |
-        pip install PyYAML
+        pip install --require-hashes -r charts/studio/ci/requirements.txt
         python charts/studio/ci/rasa-pro-test.py
 
   kube-linter:

@@ -1,0 +1,7 @@
+# Render-test dependencies for ci/rasa-pro-test.py. Install with
+#   pip install --require-hashes -r charts/studio/ci/requirements.txt
+# Hashes: CPython 3.14 wheels for Linux x86_64 (CI) and macOS arm64, plus the sdist.
+PyYAML==6.0.4 \
+    --hash=sha256:c604dc2613c417130479cdd6e55c2faa691b6365aa82b3dafddfcecc2eaf1ac7 \
+    --hash=sha256:7335809813ec838d9cd334b1744cda33deb141c9ef23a9c0df371c37980d3851 \
+    --hash=sha256:e24bf71af8a432d7808fabff134d38dfe16d3cbb41f2873bb4b1e42422de0a1a

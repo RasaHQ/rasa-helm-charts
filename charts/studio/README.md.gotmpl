@@ -347,8 +347,9 @@ and evaluate agents. They are served by the same combined builder service as
   combined service also serves `/webhooks/...`, `/inspector.io` and
   `/swagger...` at the root, with no login check.
 - **Storage.** The builder keeps one git repository per agent and the Copilot
-  history under `/app/working-data`. Without a volume a pod restart
-  loses them, so turn on `rasaPro.persistence` — see [Model Storage](#model-storage).
+  history under `/app/working-data`, an `emptyDir` by default. That survives a
+  container restart but not a pod replacement (such as a `helm upgrade`), so
+  turn on `rasaPro.persistence` — see [Model Storage](#model-storage).
 - **Environment.** The builder has no settings of its own. It reads the licence
   and model key the model service already has, and the browser calls it
   directly, so `CORS_ORIGINS` from the `shared-environment` ConfigMap applies to
@@ -417,15 +418,20 @@ app:
 ## Model Storage
 
 The model service writes trained models to `/app/working-data` inside its
-container. By default the chart provides **no** storage for that path, so models
-live on the container filesystem and are lost whenever the pod restarts — which
-includes every `helm upgrade`.
+container. By default the chart mounts an `emptyDir` there. It survives
+container restarts, but is lost when the pod is replaced: every `helm upgrade`
+that changes the pod, rescheduling, or node loss.
+
+The `emptyDir` has no size cap by default, so it can fill the node's disk and
+get the pod evicted. Set `rasaPro.persistence.emptyDir.sizeLimit` (for example
+`10Gi`) to cap it. If you mount your own volume at `/app/working-data` through
+`rasaPro.extraVolumeMounts`, the chart adds no `emptyDir`.
 
 Pick one of the two options below before going to production:
 
-| Option | Survives restart | Survives node loss | Good for |
+| Option | Survives container restart | Survives pod replacement | Good for |
 |--------|------------------|--------------------|----------|
-| Nothing (default) | ❌ | ❌ | Trying Studio out; retraining is cheap |
+| `emptyDir` (default) | ✅ | ❌ | Trying Studio out; retraining is cheap |
 | `rasaPro.persistence` — a PersistentVolumeClaim | ✅ | depends on the StorageClass | Single-cluster installs |
 | `RASA_REMOTE_STORAGE` — object storage | ✅ | ✅ | Production, multi-cluster, disaster recovery |
 
@@ -447,7 +453,7 @@ mounts it at `/app/working-data`.
 
 | Value | Default | Description |
 |-------|---------|-------------|
-| `rasaPro.persistence.create` | `false` | Create the claim and mount it. |
+| `rasaPro.persistence.create` | `false` | Create the claim and mount it instead of the default `emptyDir`. |
 | `rasaPro.persistence.storageClassName` | _unset_ | **Required when `create` is true** — the render fails without it. Use `""` to bind a classless PersistentVolume. |
 | `rasaPro.persistence.storageRequests` | `1Gi` | Size requested by the claim. |
 | `rasaPro.podSecurityContext.fsGroup` | `1001` | Group that owns the mounted volume. Must match the image's uid or the model service cannot write. |

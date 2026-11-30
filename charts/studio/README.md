@@ -2,7 +2,7 @@
 
 A Rasa Studio Helm chart for Kubernetes
 
-![Version: 3.0.0-rc.70](https://img.shields.io/badge/Version-3.0.0--rc.70-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square)
+![Version: 3.0.0-rc.71](https://img.shields.io/badge/Version-3.0.0--rc.71-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square)
 
 ## Architecture
 
@@ -62,7 +62,7 @@ You can install the chart from either the OCI registry or the GitHub Helm reposi
 To install the chart with the release name `my-release`:
 
 ```console
-$ helm install my-release oci://europe-west3-docker.pkg.dev/rasa-releases/helm-charts/studio --version 3.0.0-rc.70
+$ helm install my-release oci://europe-west3-docker.pkg.dev/rasa-releases/helm-charts/studio --version 3.0.0-rc.71
 ```
 
 ### Option 2: Install from GitHub Helm Repository
@@ -77,7 +77,7 @@ $ helm repo update
 Then install the chart:
 
 ```console
-$ helm install my-release rasa/studio --version 3.0.0-rc.70
+$ helm install my-release rasa/studio --version 3.0.0-rc.71
 ```
 
 ## Quick Start
@@ -130,13 +130,13 @@ You can pull the chart from either source:
 ### From OCI Registry:
 
 ```console
-$ helm pull oci://europe-west3-docker.pkg.dev/rasa-releases/helm-charts/studio --version 3.0.0-rc.70
+$ helm pull oci://europe-west3-docker.pkg.dev/rasa-releases/helm-charts/studio --version 3.0.0-rc.71
 ```
 
 ### From GitHub Helm Repository:
 
 ```console
-$ helm pull rasa/studio --version 3.0.0-rc.70
+$ helm pull rasa/studio --version 3.0.0-rc.71
 ```
 
 ## General Configuration
@@ -347,8 +347,9 @@ and evaluate agents. They are served by the same combined builder service as
   combined service also serves `/webhooks/...`, `/inspector.io` and
   `/swagger...` at the root, with no login check.
 - **Storage.** The builder keeps one git repository per agent and the Copilot
-  history under `/app/working-data`. Without a volume a pod restart
-  loses them, so turn on `rasaPro.persistence` — see [Model Storage](#model-storage).
+  history under `/app/working-data`, an `emptyDir` by default. That survives a
+  container restart but not a pod replacement (such as a `helm upgrade`), so
+  turn on `rasaPro.persistence` — see [Model Storage](#model-storage).
 - **Environment.** The builder has no settings of its own. It reads the licence
   and model key the model service already has, and the browser calls it
   directly, so `CORS_ORIGINS` from the `shared-environment` ConfigMap applies to
@@ -416,15 +417,20 @@ app:
 ## Model Storage
 
 The model service writes trained models to `/app/working-data` inside its
-container. By default the chart provides **no** storage for that path, so models
-live on the container filesystem and are lost whenever the pod restarts — which
-includes every `helm upgrade`.
+container. By default the chart mounts an `emptyDir` there. It survives
+container restarts, but is lost when the pod is replaced: every `helm upgrade`
+that changes the pod, rescheduling, or node loss.
+
+The `emptyDir` has no size cap by default, so it can fill the node's disk and
+get the pod evicted. Set `rasaPro.persistence.emptyDir.sizeLimit` (for example
+`10Gi`) to cap it. If you mount your own volume at `/app/working-data` through
+`rasaPro.extraVolumeMounts`, the chart adds no `emptyDir`.
 
 Pick one of the two options below before going to production:
 
-| Option | Survives restart | Survives node loss | Good for |
+| Option | Survives container restart | Survives pod replacement | Good for |
 |--------|------------------|--------------------|----------|
-| Nothing (default) | ❌ | ❌ | Trying Studio out; retraining is cheap |
+| `emptyDir` (default) | ✅ | ❌ | Trying Studio out; retraining is cheap |
 | `rasaPro.persistence` — a PersistentVolumeClaim | ✅ | depends on the StorageClass | Single-cluster installs |
 | `RASA_REMOTE_STORAGE` — object storage | ✅ | ✅ | Production, multi-cluster, disaster recovery |
 
@@ -446,7 +452,7 @@ mounts it at `/app/working-data`.
 
 | Value | Default | Description |
 |-------|---------|-------------|
-| `rasaPro.persistence.create` | `false` | Create the claim and mount it. |
+| `rasaPro.persistence.create` | `false` | Create the claim and mount it instead of the default `emptyDir`. |
 | `rasaPro.persistence.storageClassName` | _unset_ | **Required when `create` is true** — the render fails without it. Use `""` to bind a classless PersistentVolume. |
 | `rasaPro.persistence.storageRequests` | `1Gi` | Size requested by the claim. |
 | `rasaPro.podSecurityContext.fsGroup` | `1001` | Group that owns the mounted volume. Must match the image's uid or the model service cannot write. |
@@ -1119,7 +1125,8 @@ changes need work outside your values file.
 | rasaPro.livenessProbe.timeoutSeconds | int |  | `5` |
 | rasaPro.nodeSelector | object |  | `{}` |
 | rasaPro.openaiApiKey | object | OpenAI API key, exposed as `OPENAI_API_KEY`. | `{"secretKey":"OPENAI_API_KEY_SECRET_KEY","secretName":"studio-secrets"}` |
-| rasaPro.persistence.create | bool | Mount a PersistentVolumeClaim at `/app/working-data`, where the combined builder service keeps trained models, agents and Copilot history. Off by default. With no volume they sit on the container filesystem and are lost on every pod restart, including every `helm upgrade`. Either turn this on, or send models to object storage with `RASA_REMOTE_STORAGE`. See "Model Storage" in the chart README. | `false` |
+| rasaPro.persistence.create | bool | Mount a PersistentVolumeClaim at `/app/working-data`, where the combined builder service keeps trained models, agents and Copilot history. Off by default. Then `/app/working-data` is an `emptyDir`, which survives container restarts but is lost when the pod is replaced (every `helm upgrade` that changes the pod, rescheduling, node loss). Turn this on for a PVC, or send models to object storage with `RASA_REMOTE_STORAGE`. If you mount your own volume at `/app/working-data` via `extraVolumeMounts`, the chart adds no emptyDir. See "Model Storage" in the chart README. | `false` |
+| rasaPro.persistence.emptyDir.sizeLimit | string | Cap for the default `emptyDir` (e.g. `10Gi`), used when `create` is false. Empty means no cap: the volume can grow until the node runs low on disk and evicts pods. | `""` |
 | rasaPro.persistence.storageClassName | string | Required once `create` is true; the render fails without it. The chart cannot guess it: the class is a property of your cluster (`kubectl get storageclass`). An unset value used to be replaced silently by the cluster default at admission, which Kubernetes then treats as an immutable field and refuses to reconcile on every later `helm upgrade`. Use "" to bind a classless PersistentVolume. | `nil` |
 | rasaPro.persistence.storageRequests | string | Size requested by the PersistentVolumeClaim. Only read when `create` is true. | `"1Gi"` |
 | rasaPro.podAnnotations | object |  | `{}` |

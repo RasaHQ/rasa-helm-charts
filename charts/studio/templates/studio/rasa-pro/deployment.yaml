@@ -93,9 +93,14 @@ spec:
           {{- end }}
           resources:
             {{- toYaml .Values.rasaPro.resources | nindent 12 }}
-          {{- if or .Values.rasaPro.persistence.create .Values.rasaPro.extraVolumeMounts }}
+          {{- $ownWorkingData := false }}
+          {{- range .Values.rasaPro.extraVolumeMounts }}
+          {{- if eq .mountPath "/app/working-data" }}{{ $ownWorkingData = true }}{{ end }}
+          {{- end }}
+          {{- $workingData := or .Values.rasaPro.persistence.create (not $ownWorkingData) }}
+          {{- if or $workingData .Values.rasaPro.extraVolumeMounts }}
           volumeMounts:
-            {{- if .Values.rasaPro.persistence.create }}
+            {{- if $workingData }}
             - name: model-data
               mountPath: /app/working-data
             {{- end }}
@@ -118,12 +123,20 @@ spec:
       tolerations:
         {{- toYaml . | nindent 8 }}
       {{- end }}
-      {{- if or .Values.rasaPro.persistence.create .Values.rasaPro.extraVolumes }}
+      {{- if or $workingData .Values.rasaPro.extraVolumes }}
       volumes:
         {{- if .Values.rasaPro.persistence.create }}
         - name: model-data
           persistentVolumeClaim:
             claimName: rasa-pro-data-pvc-{{ .Release.Namespace }}
+        {{- else if $workingData }}
+        - name: model-data
+          {{- with .Values.rasaPro.persistence.emptyDir.sizeLimit }}
+          emptyDir:
+            sizeLimit: {{ . | quote }}
+          {{- else }}
+          emptyDir: {}
+          {{- end }}
         {{- end }}
         {{- with .Values.rasaPro.extraVolumes }}
         {{- toYaml . | nindent 8 }}

@@ -917,10 +917,13 @@ rasaPro:
   persistence:
     # -- Mount a PersistentVolumeClaim at `/app/working-data`, where the
     # combined builder service keeps trained models, agents and Copilot
-    # history. Off by default. With no volume they sit on the container
-    # filesystem and are lost on every pod restart, including every
-    # `helm upgrade`. Either turn this on, or send models to object
-    # storage with `RASA_REMOTE_STORAGE`. See "Model Storage" in the chart README.
+    # history. Off by default. Then `/app/working-data` is an `emptyDir`,
+    # which survives container restarts but is lost when the pod is replaced
+    # (every `helm upgrade` that changes the pod, rescheduling, node loss).
+    # Turn this on for a PVC, or send models to object storage with
+    # `RASA_REMOTE_STORAGE`. If you mount your own volume at
+    # `/app/working-data` via `extraVolumeMounts`, the chart adds no
+    # emptyDir. See "Model Storage" in the chart README.
     create: false
     # -- Size requested by the PersistentVolumeClaim. Only read when `create` is true.
     storageRequests: 1Gi
@@ -931,6 +934,9 @@ rasaPro:
     # immutable field and refuses to reconcile on every later `helm upgrade`.
     # Use "" to bind a classless PersistentVolume.
     storageClassName:
+    emptyDir:
+      # -- Cap for the default `emptyDir` (e.g. `10Gi`), used when `create` is false. Empty means no cap: the volume can grow until the node runs low on disk and evicts pods.
+      sizeLimit: ""
 
   serviceAccount:
     create: true

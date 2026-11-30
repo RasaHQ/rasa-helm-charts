@@ -211,15 +211,74 @@ def test_extra_containers_and_volumes():
     assert [v["name"] for v in spec["volumes"]] == ["model-data", "scratch"]
 
 
-def test_extra_volumes_without_persistence():
+def wd_mounts(spec):
+    return [m for m in spec["containers"][0].get("volumeMounts", [])
+            if m["mountPath"] == "/app/working-data"]
+
+
+def test_default_mounts_emptydir_at_working_data():
+    r, docs = render()
+    assert r.returncode == 0, r.stderr
+    spec = pod_spec(docs)
+    assert {"name": "model-data", "emptyDir": {}} in spec["volumes"], spec.get("volumes")
+    assert wd_mounts(spec) == [{"name": "model-data", "mountPath": "/app/working-data"}]
+    assert not [d for d in docs if d["kind"] == "PersistentVolumeClaim"]
+
+
+def test_persistence_create_has_no_emptydir():
+    r, docs = render('rasaPro.persistence={"create":true,"storageClassName":"standard"}')
+    assert r.returncode == 0, r.stderr
+    spec = pod_spec(docs)
+    assert not [v for v in spec["volumes"] if "emptyDir" in v], spec["volumes"]
+    assert [v["name"] for v in spec["volumes"]] == ["model-data"]
+    assert "persistentVolumeClaim" in spec["volumes"][0]
+
+
+def test_emptydir_size_limit():
+    r, docs = render('rasaPro.persistence={"emptyDir":{"sizeLimit":"5Gi"}}')
+    assert r.returncode == 0, r.stderr
+    vol = [v for v in pod_spec(docs)["volumes"] if v["name"] == "model-data"][0]
+    assert vol["emptyDir"]["sizeLimit"] == "5Gi", vol
+
+
+def test_own_mount_at_working_data_skips_emptydir():
+    r, docs = render(
+        'rasaPro.extraVolumes=[{"name":"own","emptyDir":{}}]',
+        'rasaPro.extraVolumeMounts=[{"name":"own","mountPath":"/app/working-data"}]',
+    )
+    assert r.returncode == 0, r.stderr
+    spec = pod_spec(docs)
+    assert [v["name"] for v in spec["volumes"]] == ["own"]
+    assert [m["name"] for m in wd_mounts(spec)] == ["own"]
+    assert "model-data" not in [m["name"] for m in spec["containers"][0]["volumeMounts"]]
+
+
+def test_skip_rule_without_extra_volumes_omits_volumes_key():
+    r, docs = render('rasaPro.extraVolumeMounts=[{"name":"x","mountPath":"/app/working-data"}]')
+    assert r.returncode == 0, r.stderr
+    assert "volumes" not in pod_spec(docs)
+
+
+def test_emptydir_ordering():
     r, docs = render(
         'rasaPro.extraVolumes=[{"name":"scratch","emptyDir":{}}]',
         'rasaPro.extraVolumeMounts=[{"name":"scratch","mountPath":"/scratch"}]',
     )
     assert r.returncode == 0, r.stderr
     spec = pod_spec(docs)
-    assert [v["name"] for v in spec["volumes"]] == ["scratch"]
-    assert [m["name"] for m in spec["containers"][0]["volumeMounts"]] == ["scratch"]
+    assert [v["name"] for v in spec["volumes"]] == ["model-data", "scratch"]
+    assert [m["name"] for m in spec["containers"][0]["volumeMounts"]] == ["model-data", "scratch"]
+
+
+def test_extra_volumes_with_default_emptydir():
+    r, docs = render(
+        'rasaPro.extraVolumes=[{"name":"scratch","emptyDir":{}}]',
+        'rasaPro.extraVolumeMounts=[{"name":"scratch","mountPath":"/scratch"}]',
+    )
+    assert r.returncode == 0, r.stderr
+    spec = pod_spec(docs)
+    assert [v["name"] for v in spec["volumes"]] == ["model-data", "scratch"]
+    assert [m["name"] for m in spec["containers"][0]["volumeMounts"]] == ["model-data", "scratch"]
 
 
 def test_startup_probe():

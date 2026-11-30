@@ -676,6 +676,14 @@
             "storageClassName": {
               "description": "Required when create is true; enforced by the template.",
               "type": ["string", "null"]
+            },
+            "emptyDir": {
+              "type": "object",
+              "properties": {
+                "sizeLimit": {
+                  "type": "string"
+                }
+              }
             }
           }
         }

@@ -134,8 +134,7 @@ Return annotations for ingress, combining global and per-service annotations for
 {{- $global := dig "ingressAnnotations" (dict) (.Values.global | default dict) | default dict | deepCopy }}
 {{- $additional := .Values.app.ingress.extraAnnotations | default dict | deepCopy }}
 {{- /* Component wins on key conflicts: global.ingressAnnotations is a baseline
-       applied to every ingress, per-ingress annotations are local exceptions.
-       Mirrors the rasa subchart ingress, which does merge (component) (global). */ -}}
+       applied to every ingress, per-ingress annotations are local exceptions. */ -}}
 {{- $annotations := merge $additional $global -}}
 {{- if $annotations -}}
 annotations:
@@ -518,9 +517,8 @@ Resolve the Studio App ingress host.
 {{- define "studio.appHost" -}}
 {{- $globalHost := dig "ingressHost" "" (.Values.global | default dict) -}}
 {{- if $globalHost -}}
-{{- /* global.ingressHost means "one host for everything" — it wins for the
-       same reason it wins in the rasa subchart ingress (global | default
-       .host): the URL must match the host actually served. */ -}}
+{{- /* global.ingressHost means "one host for everything", so it wins: the
+       derived URLs must match the host actually served. */ -}}
 {{- $globalHost -}}
 {{- else if .Values.app.ingress.hostName -}}
 {{- .Values.app.ingress.hostName -}}

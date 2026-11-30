@@ -106,8 +106,8 @@ jobs:
         with:
           version: v3.22.0
 
-      # Required: the render must include the vendored subchart, or the subchart's
-      # objects are missing from the scan (studio drops 38 -> 27).
+      # No chart has dependencies today. Kept so that a future dependency's objects
+      # are in the scan: without the build, kube-linter silently skips them.
       - name: Update dependencies
         run: helm dependency build ./charts/${{ matrix.charts }}
 

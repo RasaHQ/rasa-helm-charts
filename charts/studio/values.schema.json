@@ -562,7 +562,7 @@
       }
     },
     "global": {
-      "description": "Global values passed to subcharts",
+      "description": "Values shared by every Studio workload",
       "type": "object",
       "properties": {
         "ingressHost": {

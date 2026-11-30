@@ -5,7 +5,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## Repository Overview
 
 Helm charts for deploying Rasa products on Kubernetes (chart versions live in each `Chart.yaml`, not here — they drift):
-- **`charts/studio/`** - Rasa Studio (chart 3.x): unified `app` Deployment (API + web client in one `studio` image, Better Auth at `/api/auth/*`), event ingestion via `eventIngestion.mode` (`colocated` | `separate` | `disabled`), and optional `rasa` OCI subchart (`rasa.enabled`).
+- **`charts/studio/`** - Rasa Studio (chart 3.x): unified `app` Deployment (API + web client in one `studio` image, Better Auth at `/api/auth/*`), event ingestion via `eventIngestion.mode` (`colocated` | `separate` | `disabled`), and Rasa Pro (the combined builder service) rendered natively as `rasaPro` (`rasaPro.enabled`, default on). The old `rasa` subchart is gone; any top-level `rasa:` key fails the render.
 - **`charts/rasa/`** - Rasa Pro: main Rasa Pro server, action-server, duckling, rasa-pro-services
 - **`charts/op-kits/`** - Operator Kits: thin CRD-wrapper chart that creates custom resources for PostgreSQL (CloudNativePG), Kafka (Strimzi), and Valkey. The operators themselves must be **pre-installed** in the cluster — this chart only emits CRs (`postgresql.cnpg.io/v1`, `kafka.strimzi.io/v1`, `hyperspike.io/v1`), gated by `<component>.enabled` flags.
 
@@ -13,7 +13,7 @@ Helm charts for deploying Rasa products on Kubernetes (chart versions live in ea
 
 Standard `helm` / `ct` / `pre-commit` invocations apply. Two non-obvious flags:
 - `helm template` takes `--kube-version 1.37.0` — Helm 4.3's own default and the kind image we test against. CI passes no `--kube-version` at all. Neither chart reads `.Capabilities`, so the flag does not change rendered output; it only exercises the `kubeVersion` floor in `Chart.yaml`, which Helm checks against whatever value it resolves.
-- A dependency **version bump** in `Chart.yaml` needs `helm dependency update`, not `build` — `build` only re-resolves what `Chart.lock` already pins.
+- No chart has dependencies today. If one is added, a **version bump** in `Chart.yaml` needs `helm dependency update`, not `build` — `build` only re-resolves what `Chart.lock` already pins.
 
 ## Before Every Commit
 
@@ -70,20 +70,19 @@ password:
 
 ### Component Enablement
 Most components use `<component>.enabled` flags. Studio specifics:
-- `rasa.enabled` — optional Rasa Pro OCI subchart
+- `rasaPro.enabled` — the native Rasa Pro workload (`templates/studio/rasa-pro/`); single replica (`replicaCount` 0 or 1)
 - `eventIngestion.mode` — `colocated` (default; consumers on the app pod), `separate` (sibling `{release}-app-ingestion` Deployment), or `disabled`. **`eventIngestion.enabled` was removed** — templates fail if it is set.
 
 ## Architecture Notes
 
-- **Chart shapes differ.** `studio` is the only chart with a dependency (`Chart.lock` pins the `rasa` OCI subchart) and the only one with a Helm hook Job. `rasa` is standalone. `op-kits` emits operator CRs only — no Deployments, Services, network policies, or `values.schema.json` — with templates grouped per operator (`cloudnativepg/`, `strimzi/`, `valkey/`).
+- **Chart shapes differ.** No chart has dependencies. `studio` is the only one with a Helm hook Job. `rasa` is standalone. `op-kits` emits operator CRs only — no Deployments, Services, network policies, or `values.schema.json` — with templates grouped per operator (`cloudnativepg/`, `strimzi/`, `valkey/`).
 - Each chart's `_helpers.tpl` defines naming helpers (`fullname`, `labels`, `selectorLabels`, `serviceAccountName`, `image`). Studio's is at `templates/_helpers.tpl`; rasa's is at `templates/helpers/_helpers.tpl`.
-- Studio templates live under `templates/studio/{app,event-ingestion}/`. There is **no** separate web-client Deployment — browser config is `app.webClient.config` → ConfigMap mounted at `/usr/src/app/webclient/config.js` on the app pod.
+- Studio templates live under `templates/studio/{app,event-ingestion,rasa-pro}/`. There is **no** separate web-client Deployment — browser config is `app.webClient.config` → ConfigMap mounted at `/usr/src/app/webclient/config.js` on the app pod.
 - Studio env helpers are in `templates/studio/_env.tpl`: `studio.app.env`. App auth uses `app.authSecret` → `AUTH_SECRET` / `BETTER_AUTH_BASE_URL` on the app Deployment.
 - Top-level `repository` + `tag` feed the unified Studio image; `app.image.name` / `eventIngestion.image.name` default to `studio` (chart 3.0 requires Studio ≥ 2.0.0). Formerly `backend` / `studio-backend`.
 - Rasa Pro's derived env (`RASA_MODEL_SERVER_BASE_URL`, `CORS_ORIGINS`, `STUDIO_AUTH_URL`) is `studio.rasaPro.derivedEnv` in `_helpers.tpl`; `rasaPro.env` may override those three, but not the chart-owned `RASA_LICENSE` / `OPENAI_API_KEY` (`studio.rasaPro.ownedEnv`).
 - Network policies follow a default-deny pattern: each chart includes `deny-all.yaml`, `allow-dns-access.yaml`, and `ingress-egress-from-kubelet.yaml` (rasa adds `allow-egress-http-https.yaml`). All hardcode `apiVersion: networking.k8s.io/v1`. **`op-kits` ships none** — the pre-installed operators own that surface.
 - `README.md` files are auto-generated by helm-docs from `README.md.gotmpl` + `values.yaml` `# --` comments — never edit them by hand. Each chart also carries a root `_templates.gotmpl` that overrides helm-docs' `chart.valuesTable`, which is why the values table renders the way it does.
-- Studio's `Chart.lock` locks its Rasa dependency to a specific OCI version — run `helm dependency update` after a version bump (`build` only re-resolves what `Chart.lock` already pins)
 - Studio and rasa ship `values.schema.json` for input validation — `helm lint` enforces it automatically; update the schema when adding new values (include `app.authSecret` / `eventIngestion.mode` patterns as needed)
 - Studio's database migration runs as a `pre-install,pre-upgrade` Helm hook Job with `hook-delete-policy: before-hook-creation,hook-succeeded` — failed jobs persist for debugging and are cleaned up automatically before the next upgrade
 
@@ -98,6 +97,6 @@ Charts must lint and render cleanly under **both Helm 3 and Helm 4**. CI enforce
 
 ## CI / Release Pipeline
 
-- **`lint.yml`** (on PR): `lint` (ct lint, Helm 3), `lint-helm4` (helm lint --strict, Helm 4), and `kube-linter` (matrix over studio/rasa/op-kits; `kube-linter-action` renders the chart itself after `helm dependency build`, which is required or it silently skips the subchart's objects). `ct.yaml` sets `check-version-increment: true`, so **every PR touching a chart must bump its `Chart.yaml` version** or CI fails. YAML lint rules live in `lintconf.yaml`.
+- **`lint.yml`** (on PR): `lint` (ct lint, Helm 3), `lint-helm4` (helm lint --strict, Helm 4), and `kube-linter` (matrix over studio/rasa/op-kits; `kube-linter-action` renders the chart itself after `helm dependency build`; no chart has dependencies today, but the step stays because without it kube-linter would silently skip a future dependency's objects). `ct.yaml` sets `check-version-increment: true`, so **every PR touching a chart must bump its `Chart.yaml` version** or CI fails. YAML lint rules live in `lintconf.yaml`.
 - **`check-rc.yaml`** (on PR): detects changed charts and uses `.github/actions/check-chart-rc` to gate on the `-rc` suffix. CI **blocks `-rc` versions from merging to `main`** (see Release Branch Versioning above).
 - **Release**: per-product `*-release-candidate.yml` and `*-chart-release.yml` workflows package and push charts to an OCI registry (Google Artifact Registry) via `.github/actions/release-helm-charts-oci`, and `chart-release-github-pages.yml` maintains the Helm repo index on the `ci/helm-index` branch. Release tags are prefixed per chart (`studio-`, `rasa-`, `op-kits-`).

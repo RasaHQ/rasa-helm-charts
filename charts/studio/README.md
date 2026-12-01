@@ -2,7 +2,7 @@
 
 A Rasa Studio Helm chart for Kubernetes
 
-![Version: 3.0.0-rc.77](https://img.shields.io/badge/Version-3.0.0--rc.77-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square)
+![Version: 3.0.0-rc.78](https://img.shields.io/badge/Version-3.0.0--rc.78-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square)
 
 ## Architecture
 
@@ -70,7 +70,7 @@ You can install the chart from either the OCI registry or the GitHub Helm reposi
 To install the chart with the release name `my-release`:
 
 ```console
-$ helm install my-release oci://europe-west3-docker.pkg.dev/rasa-releases/helm-charts/studio --version 3.0.0-rc.77
+$ helm install my-release oci://europe-west3-docker.pkg.dev/rasa-releases/helm-charts/studio --version 3.0.0-rc.78
 ```
 
 ### Option 2: Install from GitHub Helm Repository
@@ -85,7 +85,7 @@ $ helm repo update
 Then install the chart:
 
 ```console
-$ helm install my-release rasa/studio --version 3.0.0-rc.77
+$ helm install my-release rasa/studio --version 3.0.0-rc.78
 ```
 
 ## Quick Start
@@ -137,13 +137,13 @@ You can pull the chart from either source:
 ### From OCI Registry:
 
 ```console
-$ helm pull oci://europe-west3-docker.pkg.dev/rasa-releases/helm-charts/studio --version 3.0.0-rc.77
+$ helm pull oci://europe-west3-docker.pkg.dev/rasa-releases/helm-charts/studio --version 3.0.0-rc.78
 ```
 
 ### From GitHub Helm Repository:
 
 ```console
-$ helm pull rasa/studio --version 3.0.0-rc.77
+$ helm pull rasa/studio --version 3.0.0-rc.78
 ```
 
 ## General Configuration
@@ -744,15 +744,32 @@ tries per batch including the first) and `AI_TAGGING_LIVE_MAX_WAIT_SECONDS`
 - the app-served web client's `API_ENDPOINT`
 - the model service `RASA_MODEL_SERVER_BASE_URL` and `window.MS_API_URL`
 - `CORS_ORIGINS`
+- Rasa Pro's `STUDIO_TOKEN_ISSUER`
 
-Set it to `"https"` when clients reach these hosts over TLS:
+Set it to `"https"` when clients reach these hosts over TLS, including when TLS ends at the ingress:
 
 ```yaml
 config:
   connectionType: "https"  # default: "http"
 ```
 
-It does **not** affect in-cluster service-to-service calls — those use in-cluster `http://` service URLs (e.g. Rasa Pro → app at `STUDIO_AUTH_URL`). If your ingress terminates TLS externally while pods communicate over plain HTTP inside the cluster (the common setup), keep the default `"http"`.
+It does **not** affect in-cluster service-to-service calls — those use in-cluster `http://` service URLs (e.g. Rasa Pro → app at `STUDIO_AUTH_URL`).
+
+### TLS
+
+With `"https"`, better-auth sets the `Secure` flag on session cookies, and Studio refuses token requests that reach the ingress over plain http ([RFC 6749 §3.2](https://datatracker.ietf.org/doc/html/rfc6749#section-3.2)). Studio detects them from `X-Forwarded-Proto`, so:
+
+- Turn on the ingress https redirect, so that a client set up with an `http://` URL fails at the ingress instead of reaching Studio. The redirect cannot stop that first request, so the client secret still crosses the network once. Rotate any secret that a client sent over http. With ingress-nginx:
+
+  ```yaml
+  app:
+    ingress:
+      annotations:
+        nginx.ingress.kubernetes.io/force-ssl-redirect: "true"
+  ```
+
+- The ingress must set or overwrite `X-Forwarded-Proto`, never pass through a client-supplied value. ingress-nginx does this by default (keep `use-forwarded-headers` off unless a trusted proxy sits in front of it).
+- In-cluster calls between Studio and Rasa Pro stay plain http. Mutual TLS is out of scope. Add a service mesh if you need it.
 
 ## Event Ingestion and Kafka
 

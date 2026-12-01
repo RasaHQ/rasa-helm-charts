@@ -167,10 +167,12 @@ def test_app_host_required():
 
 
 def test_issuer_and_auth_url_share_the_app_url():
-    r, docs = render('global.ingressHost="studio.example.com"')
-    assert r.returncode == 0, r.stderr
-    assert env(app_deployment(docs))["BETTER_AUTH_BASE_URL"]["value"] == "http://studio.example.com"
-    assert env(rasa_deployment(docs))["STUDIO_TOKEN_ISSUER"]["value"] == "http://studio.example.com/api/auth"
+    for extra, scheme in (((), "http"), (('config.connectionType="https"',), "https")):
+        r, docs = render('global.ingressHost="studio.example.com"', *extra)
+        assert r.returncode == 0, r.stderr
+        assert env(app_deployment(docs))["BETTER_AUTH_BASE_URL"]["value"] == f"{scheme}://studio.example.com"
+        assert env(rasa_deployment(docs))["STUDIO_TOKEN_ISSUER"]["value"] == \
+            f"{scheme}://studio.example.com/api/auth"
 
 
 def app_env_entries(docs, var):

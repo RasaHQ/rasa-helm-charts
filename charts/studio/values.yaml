@@ -173,6 +173,12 @@ app:
     secretName: "studio-secrets"
     secretKey: "STUDIO_ENCRYPTION_KEY"
 
+  # -- Secret that preview bots in Rasa Pro use to send events to Studio. `rsc_`
+  # plus random characters. The app and Rasa Pro read the same key. Required.
+  previewEventsSecret:
+    secretName: "studio-secrets"
+    secretKey: "STUDIO_EVENTS_CLIENT_SECRET"
+
   # -- Initial admin user. A fresh install has no users and every later account is
   # invited by an admin, so the first one comes from here. Created by the backend
   # on startup, ignored once it exists.

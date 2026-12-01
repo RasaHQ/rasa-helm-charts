@@ -2,7 +2,7 @@
 
 A Rasa Studio Helm chart for Kubernetes
 
-![Version: 3.0.0-rc.74](https://img.shields.io/badge/Version-3.0.0--rc.74-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square)
+![Version: 3.0.0-rc.75](https://img.shields.io/badge/Version-3.0.0--rc.75-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square)
 
 ## Architecture
 
@@ -39,15 +39,23 @@ Or create it imperatively:
 
 ```console
 $ kubectl create secret generic studio-secrets \
+    --from-literal=AUTH_SECRET="$(openssl rand -base64 48)" \
+    --from-literal=STUDIO_ENCRYPTION_KEY="$(openssl rand -base64 32 | tr '+/' '-_' | tr -d '=')" \
+    --from-literal=STUDIO_EVENTS_CLIENT_SECRET="rsc_$(openssl rand -base64 32 | tr '+/' '-_' | tr -d '=')" \
+    --from-literal=INITIAL_ADMIN_PASSWORD="$(openssl rand -base64 18)" \
     --from-literal=DATABASE_PASSWORD="<db-password>" \
-    --from-literal=AUTH_SECRET="<random-string-min-32-chars>" \
-    --from-literal=INITIAL_ADMIN_PASSWORD="<initial-admin-password>" \
     --from-literal=RASA_PRO_LICENSE_SECRET_KEY="<rasa-pro-license>" \
     --from-literal=OPENAI_API_KEY_SECRET_KEY="<openai-api-key>" \
     --from-literal=KAFKA_SASL_PASSWORD="<kafka-sasl-password>"
 ```
 
-> **Note:** `AUTH_SECRET` must be at least 32 characters long.
+The first four values are random, and the command generates them. Create the Secret once and keep it:
+
+- **`AUTH_SECRET`** signs sessions and tokens. At least 32 characters.
+- **`STUDIO_ENCRYPTION_KEY`** encrypts the secrets that Studio stores. 32 bytes, base64url, no padding. **Never change it**: with a new key, Studio cannot read the secrets that it stored.
+- **`STUDIO_EVENTS_CLIENT_SECRET`** lets preview bots in Rasa Pro send events to Studio. `rsc_` plus random characters. The app and Rasa Pro read the same key. After you change it, restart both Deployments.
+
+> **Warning:** If a key is missing, the pod that reads it does not start (`CreateContainerConfigError`).
 
 > **Note:** `INITIAL_ADMIN_PASSWORD` is only needed on a fresh install — see ["Initial Admin User"](#initial-admin-user).
 
@@ -62,7 +70,7 @@ You can install the chart from either the OCI registry or the GitHub Helm reposi
 To install the chart with the release name `my-release`:
 
 ```console
-$ helm install my-release oci://europe-west3-docker.pkg.dev/rasa-releases/helm-charts/studio --version 3.0.0-rc.74
+$ helm install my-release oci://europe-west3-docker.pkg.dev/rasa-releases/helm-charts/studio --version 3.0.0-rc.75
 ```
 
 ### Option 2: Install from GitHub Helm Repository
@@ -77,7 +85,7 @@ $ helm repo update
 Then install the chart:
 
 ```console
-$ helm install my-release rasa/studio --version 3.0.0-rc.74
+$ helm install my-release rasa/studio --version 3.0.0-rc.75
 ```
 
 ## Quick Start
@@ -129,13 +137,13 @@ You can pull the chart from either source:
 ### From OCI Registry:
 
 ```console
-$ helm pull oci://europe-west3-docker.pkg.dev/rasa-releases/helm-charts/studio --version 3.0.0-rc.74
+$ helm pull oci://europe-west3-docker.pkg.dev/rasa-releases/helm-charts/studio --version 3.0.0-rc.75
 ```
 
 ### From GitHub Helm Repository:
 
 ```console
-$ helm pull rasa/studio --version 3.0.0-rc.74
+$ helm pull rasa/studio --version 3.0.0-rc.75
 ```
 
 ## General Configuration
@@ -996,6 +1004,7 @@ changes need work outside your values file.
 | app.podAnnotations | object | Annotations to add to the app pod. Example:   container.apparmor.security.beta.kubernetes.io/studio-app: runtime/default Ref: https://kubernetes.io/docs/concepts/overview/working-with-objects/annotations/ | `{}` |
 | app.podSecurityContext | object | Security settings for the entire pod. Ref: https://kubernetes.io/docs/tasks/configure-pod-container/security-context/ | `{"enabled":true}` |
 | app.podSecurityContext.enabled | bool | Whether to enable the pod security context. | `true` |
+| app.previewEventsSecret | object | Secret that preview bots in Rasa Pro use to send events to Studio. `rsc_` plus random characters. The app and Rasa Pro read the same key. Required. | `{"secretKey":"STUDIO_EVENTS_CLIENT_SECRET","secretName":"studio-secrets"}` |
 | app.readinessProbe | object | Readiness probe configuration. This determines if the container is ready to receive traffic. Ref: https://kubernetes.io/docs/tasks/configure-pod-container/configure-liveness-readiness-startup-probes/ | `{"enabled":true,"failureThreshold":6,"httpGet":{"path":"/api/health","port":4000,"scheme":"HTTP"},"initialDelaySeconds":15,"periodSeconds":15,"successThreshold":1,"timeoutSeconds":5}` |
 | app.readinessProbe.enabled | bool | Whether to enable the readiness probe. | `true` |
 | app.readinessProbe.failureThreshold | int | Number of failures before the container is considered not ready. | `6` |

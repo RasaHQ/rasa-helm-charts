@@ -350,14 +350,14 @@ annotations:
 {{- end }}
 
 {{/*
-Chart-owned Rasa Pro variables and the rasaPro value that sets each. The single
-list behind both studio.rasaPro.env and studio.rasaPro.validate.
+Chart-owned Rasa Pro variables and the value that sets each. The single list
+behind both studio.rasaPro.env and studio.rasaPro.validate.
 */}}
 {{- define "studio.rasaPro.ownedEnv" -}}
-- name: RASA_LICENSE
-  values: license
-- name: OPENAI_API_KEY
-  values: openaiApiKey
+{{- toYaml (list
+  (dict "name" "RASA_LICENSE" "path" "rasaPro.license" "value" .Values.rasaPro.license)
+  (dict "name" "OPENAI_API_KEY" "path" "rasaPro.openaiApiKey" "value" .Values.rasaPro.openaiApiKey)
+  (dict "name" "STUDIO_EVENTS_CLIENT_SECRET" "path" "app.previewEventsSecret" "value" .Values.app.previewEventsSecret)) -}}
 {{- end -}}
 
 {{/*
@@ -383,12 +383,11 @@ override, then rasaPro.env.
 */}}
 {{- define "studio.rasaPro.env" -}}
 {{- range (include "studio.rasaPro.ownedEnv" . | fromYamlArray) }}
-{{- $ref := index $.Values.rasaPro .values }}
 - name: {{ .name }}
   valueFrom:
     secretKeyRef:
-      name: {{ $ref.secretName | quote }}
-      key: {{ $ref.secretKey | quote }}
+      name: {{ .value.secretName | quote }}
+      key: {{ .value.secretKey | quote }}
 {{- end }}
 {{- $userNames := list }}
 {{- range (.Values.rasaPro.env | default list) }}
@@ -399,13 +398,6 @@ override, then rasaPro.env.
 - name: {{ .name }}
   value: {{ .value | quote }}
 {{- end }}
-{{- end }}
-{{- if not (has "STUDIO_EVENTS_CLIENT_SECRET" $userNames) }}
-- name: STUDIO_EVENTS_CLIENT_SECRET
-  valueFrom:
-    secretKeyRef:
-      name: studio-preview-events
-      key: STUDIO_EVENTS_CLIENT_SECRET
 {{- end }}
 {{- with .Values.rasaPro.env }}
 {{ include "studio.envList" . }}
@@ -438,7 +430,7 @@ server-side apply and are ambiguous).
 {{- $name := .name -}}
 {{- range $owned -}}
 {{- if eq .name $name -}}
-{{- fail (printf "rasaPro.env declares %s, which the chart sets itself. Set it with rasaPro.%s instead" $name .values) -}}
+{{- fail (printf "rasaPro.env declares %s, which the chart sets itself. Set it with %s instead" $name .path) -}}
 {{- end -}}
 {{- end -}}
 {{- end -}}

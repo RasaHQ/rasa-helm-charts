@@ -39,15 +39,23 @@ Or create it imperatively:
 
 ```console
 $ kubectl create secret generic studio-secrets \
+    --from-literal=AUTH_SECRET="$(openssl rand -base64 48)" \
+    --from-literal=STUDIO_ENCRYPTION_KEY="$(openssl rand -base64 32 | tr '+/' '-_' | tr -d '=')" \
+    --from-literal=STUDIO_EVENTS_CLIENT_SECRET="rsc_$(openssl rand -base64 32 | tr '+/' '-_' | tr -d '=')" \
+    --from-literal=INITIAL_ADMIN_PASSWORD="$(openssl rand -base64 18)" \
     --from-literal=DATABASE_PASSWORD="<db-password>" \
-    --from-literal=AUTH_SECRET="<random-string-min-32-chars>" \
-    --from-literal=INITIAL_ADMIN_PASSWORD="<initial-admin-password>" \
     --from-literal=RASA_PRO_LICENSE_SECRET_KEY="<rasa-pro-license>" \
     --from-literal=OPENAI_API_KEY_SECRET_KEY="<openai-api-key>" \
     --from-literal=KAFKA_SASL_PASSWORD="<kafka-sasl-password>"
 ```
 
-> **Note:** `AUTH_SECRET` must be at least 32 characters long.
+The first four values are random, and the command generates them. Create the Secret once and keep it:
+
+- **`AUTH_SECRET`** signs sessions and tokens. At least 32 characters.
+- **`STUDIO_ENCRYPTION_KEY`** encrypts the secrets that Studio stores. 32 bytes, base64url, no padding. **Never change it**: with a new key, Studio cannot read the secrets that it stored.
+- **`STUDIO_EVENTS_CLIENT_SECRET`** lets preview bots in Rasa Pro send events to Studio. `rsc_` plus random characters. The app and Rasa Pro read the same key. After you change it, restart both Deployments.
+
+> **Warning:** If a key is missing, the pod that reads it does not start (`CreateContainerConfigError`).
 
 > **Note:** `INITIAL_ADMIN_PASSWORD` is only needed on a fresh install — see ["Initial Admin User"](#initial-admin-user).
 

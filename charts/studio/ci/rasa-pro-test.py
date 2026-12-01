@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Render tests for the native Rasa Pro workload (rasaPro.*).
+"""Render tests for the native Rasa Pro workload (rasaPro.*) and the secrets it shares with the app.
 
 Run from anywhere: python3 charts/studio/ci/rasa-pro-test.py
 Needs `helm` on PATH and PyYAML.
@@ -48,6 +48,12 @@ def env(deployment):
 def rasa_deployment(docs):
     d = find(docs, "Deployment", NAME)
     assert d is not None, f"no Deployment named {NAME}"
+    return d
+
+
+def app_deployment(docs):
+    d = find(docs, "Deployment", "r-studio-app")
+    assert d is not None, "no Deployment named r-studio-app"
     return d
 
 
@@ -108,14 +114,14 @@ def test_user_env_appended():
     r, docs = render('rasaPro.env=[{"name":"FOO","value":"bar"}]')
     assert r.returncode == 0, r.stderr
     names = [e["name"] for e in rasa_deployment(docs)["spec"]["template"]["spec"]["containers"][0]["env"]]
-    assert names == ["RASA_LICENSE", "OPENAI_API_KEY", "RASA_MODEL_SERVER_BASE_URL", "CORS_ORIGINS",
-                     "STUDIO_AUTH_URL", "STUDIO_TOKEN_ISSUER", "STUDIO_EVENTS_CLIENT_ID",
-                     "STUDIO_EVENTS_CLIENT_SECRET", "FOO"], names
+    assert names == ["RASA_LICENSE", "OPENAI_API_KEY", "STUDIO_EVENTS_CLIENT_SECRET",
+                     "RASA_MODEL_SERVER_BASE_URL", "CORS_ORIGINS", "STUDIO_AUTH_URL", "STUDIO_TOKEN_ISSUER",
+                     "STUDIO_EVENTS_CLIENT_ID", "FOO"], names
 
 
 def test_user_env_overrides_derived_vars():
     for var in ("RASA_MODEL_SERVER_BASE_URL", "CORS_ORIGINS", "STUDIO_AUTH_URL", "STUDIO_TOKEN_ISSUER",
-                "STUDIO_EVENTS_CLIENT_ID", "STUDIO_EVENTS_CLIENT_SECRET"):
+                "STUDIO_EVENTS_CLIENT_ID"):
         r, docs = render('rasaPro.env=[{"name":"%s","value":"https://override"}]' % var)
         assert r.returncode == 0, r.stderr
         entries = [x for x in rasa_deployment(docs)["spec"]["template"]["spec"]["containers"][0]["env"]
@@ -124,10 +130,35 @@ def test_user_env_overrides_derived_vars():
 
 
 def test_user_env_collision_fails():
-    for var in ("RASA_LICENSE", "OPENAI_API_KEY"):
+    for var in ("RASA_LICENSE", "OPENAI_API_KEY", "STUDIO_EVENTS_CLIENT_SECRET"):
         r, _ = render('rasaPro.env=[{"name":"%s","value":"x"}]' % var)
         assert r.returncode != 0, f"{var} collision rendered"
         assert var in r.stderr, r.stderr
+
+
+ADMIN = 'app.initialAdmin.email="admin@example.com"'
+
+
+def secret_ref(deployment, var):
+    return env(deployment)[var]["valueFrom"]["secretKeyRef"]
+
+
+def test_secrets_come_from_studio_secrets():
+    r, docs = render(ADMIN)
+    assert r.returncode == 0, r.stderr
+    assert not [d for d in docs if d["kind"] == "Secret"], "the chart must not render a Secret"
+    app = app_deployment(docs)
+    for key in ("AUTH_SECRET", "STUDIO_ENCRYPTION_KEY", "STUDIO_EVENTS_CLIENT_SECRET", "INITIAL_ADMIN_PASSWORD"):
+        assert secret_ref(app, key) == {"name": "studio-secrets", "key": key}, key
+    assert secret_ref(rasa_deployment(docs), "STUDIO_EVENTS_CLIENT_SECRET") == {
+        "name": "studio-secrets", "key": "STUDIO_EVENTS_CLIENT_SECRET"}
+
+
+def test_preview_events_secret_reaches_app_and_rasa_pro():
+    r, docs = render('app.previewEventsSecret={"secretName":"mine","secretKey":"PREVIEW"}')
+    assert r.returncode == 0, r.stderr
+    for d in (app_deployment(docs), rasa_deployment(docs)):
+        assert secret_ref(d, "STUDIO_EVENTS_CLIENT_SECRET") == {"name": "mine", "key": "PREVIEW"}
 
 
 def test_public_urls():

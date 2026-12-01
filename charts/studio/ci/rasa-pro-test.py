@@ -161,6 +161,62 @@ def test_preview_events_secret_reaches_app_and_rasa_pro():
         assert secret_ref(d, "STUDIO_EVENTS_CLIENT_SECRET") == {"name": "mine", "key": "PREVIEW"}
 
 
+def test_app_host_required():
+    r, _ = render('app.ingress.hostName=""', "app.ingress.enabled=false")
+    assert r.returncode != 0, "hostless app rendered"
+    assert "app.ingress.hostName" in r.stderr and "global.ingressHost" in r.stderr, r.stderr
+
+
+def test_issuer_and_auth_url_share_the_app_url():
+    r, docs = render('global.ingressHost="studio.example.com"')
+    assert r.returncode == 0, r.stderr
+    assert env(app_deployment(docs))["BETTER_AUTH_BASE_URL"]["value"] == "http://studio.example.com"
+    assert env(rasa_deployment(docs))["STUDIO_TOKEN_ISSUER"]["value"] == "http://studio.example.com/api/auth"
+
+
+def app_env_entries(docs, var):
+    return [e for e in app_deployment(docs)["spec"]["template"]["spec"]["containers"][0]["env"]
+            if e["name"] == var]
+
+
+def test_app_reaches_bundled_rasa_pro():
+    r, docs = render()
+    assert r.returncode == 0, r.stderr
+    port = find(docs, "Service", NAME)["spec"]["ports"][0]["port"]
+    assert env(app_deployment(docs))["MS_API_URL"]["value"] == f"http://{NAME}:{port}"
+    assert env(app_deployment(docs))["COPILOT_API_URL"]["value"] == f"http://{NAME}:{port}/builderservice"
+
+    r, docs = render("rasaPro.enabled=false")
+    assert r.returncode == 0, r.stderr
+    assert not app_env_entries(docs, "MS_API_URL") and not app_env_entries(docs, "COPILOT_API_URL")
+
+
+def test_app_env_url_replaces_the_chart_url():
+    r, docs = render('app.env=[{"name":"MS_API_URL","value":"http://ext"}]')
+    assert r.returncode == 0, r.stderr
+    assert app_env_entries(docs, "MS_API_URL") == [{"name": "MS_API_URL", "value": "http://ext"}]
+    assert len(app_env_entries(docs, "COPILOT_API_URL")) == 1
+
+
+def flags(docs):
+    cfg = web_client_config(docs)
+    return ('window.MODEL_SERVICE_ENABLED = "true"' in cfg, 'window.COPILOT_ENABLED = "true"' in cfg)
+
+
+def test_web_client_flags_follow_the_app_urls():
+    cases = [
+        ((), (True, True)),
+        (("rasaPro.enabled=false",), (False, False)),
+        (("rasaPro.enabled=false", 'app.env=[{"name":"MS_API_URL","value":"http://ext"}]'), (True, False)),
+        (('app.env=[{"name":"COPILOT_API_URL","value":""}]',), (True, False)),
+        (("rasaPro.enabled=false", 'app.webClient.config={"COPILOT_ENABLED":"true"}'), (False, True)),
+    ]
+    for values, expected in cases:
+        r, docs = render(*values)
+        assert r.returncode == 0, r.stderr
+        assert flags(docs) == expected, (values, web_client_config(docs))
+
+
 def test_public_urls():
     r, docs = render('app.ingress.hostName="studio.example.com"',
                      'rasaPro.ingress.hostName="models.example.com"')

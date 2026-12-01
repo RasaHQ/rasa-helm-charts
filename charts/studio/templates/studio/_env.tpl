@@ -158,3 +158,44 @@ Context is a dict: `aiTagging` is the `app.aiTagging` map, `env` is the
   value: {{ .aiTagging.proUrl | quote }}
 {{- end }}
 {{- end -}}
+
+
+{{/*
+Studio App URLs of the bundled Rasa Pro. A name that app.env declares is
+skipped, so it is never rendered twice.
+Context is the root.
+*/}}
+{{- define "studio.app.rasaPro.env" -}}
+{{- if .Values.rasaPro.enabled }}
+{{- $names := list }}
+{{- range (.Values.app.env | default list) }}
+{{- $names = append $names .name }}
+{{- end }}
+{{- $url := printf "http://%s:%v" (include "studio.rasaPro.fullname" .) .Values.rasaPro.service.port }}
+{{- if not (has "MS_API_URL" $names) }}
+- name: MS_API_URL
+  value: {{ $url | quote }}
+{{- end }}
+{{- if not (has "COPILOT_API_URL" $names) }}
+- name: COPILOT_API_URL
+  value: {{ printf "%s/builderservice" $url | quote }}
+{{- end }}
+{{- end }}
+{{- end -}}
+
+
+{{/*
+"true" when the app container gets a non-empty value for name (MS_API_URL or
+COPILOT_API_URL), from app.env or from the bundled Rasa Pro. Studio turns the
+matching browser feature on by the same rule.
+Context: dict with root and name.
+*/}}
+{{- define "studio.app.urlEnabled" -}}
+{{- $enabled := .root.Values.rasaPro.enabled -}}
+{{- range (.root.Values.app.env | default list) -}}
+{{- if eq .name $.name -}}
+{{- $enabled = not (empty (or .value .valueFrom)) -}}
+{{- end -}}
+{{- end -}}
+{{- $enabled | toString -}}
+{{- end -}}

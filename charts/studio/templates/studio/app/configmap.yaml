@@ -5,13 +5,7 @@ metadata:
   name: studio-web-client-configmap
 data:
   windowVariables: |
-    {{- /* With no host configured anywhere, fall back to same-origin relative
-           URLs instead of emitting malformed absolutes like "http:///api". */}}
-    {{- if include "studio.appHost" . }}
-    window.API_ENDPOINT = "{{ .Values.config.connectionType }}://{{ include "studio.appHost" . }}/api";
-    {{- else }}
-    window.API_ENDPOINT = "/api";
-    {{- end }}
+    window.API_ENDPOINT = "{{ include "studio.webClientUrl" . }}/api";
     {{- if hasKey (.Values.app.webClient.config | default dict) "MS_API_URL" }}
     window.MS_API_URL = {{ .Values.app.webClient.config.MS_API_URL | quote }};
     {{- else if and .Values.rasaPro.enabled (include "studio.rasaPro.host" .) }}
@@ -31,10 +25,10 @@ data:
     window.FEATURE_FLAG_AI_TAGGING = {{ .Values.app.aiTagging.enabled | toString | quote }};
     {{- end }}
     {{- if not (hasKey (.Values.app.webClient.config | default dict) "MODEL_SERVICE_ENABLED") }}
-    window.MODEL_SERVICE_ENABLED = {{ .Values.rasaPro.enabled | toString | quote }};
+    window.MODEL_SERVICE_ENABLED = {{ include "studio.app.urlEnabled" (dict "root" . "name" "MS_API_URL") | quote }};
     {{- end }}
     {{- if not (hasKey (.Values.app.webClient.config | default dict) "COPILOT_ENABLED") }}
-    window.COPILOT_ENABLED = {{ .Values.rasaPro.enabled | toString | quote }};
+    window.COPILOT_ENABLED = {{ include "studio.app.urlEnabled" (dict "root" . "name" "COPILOT_API_URL") | quote }};
     {{- end }}
     {{- range $key, $value := .Values.app.webClient.config }}
     {{- if or (hasPrefix "FEATURE_FLAG_" $key) (has $key (list "MODEL_SERVICE_ENABLED" "COPILOT_ENABLED")) }}

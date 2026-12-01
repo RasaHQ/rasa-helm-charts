@@ -75,9 +75,9 @@ spec:
           env:
             {{- include "studio.database.env" . | nindent 12 }}
             - name: WEB_CLIENT_URL
-              value: "{{ .Values.config.connectionType }}://{{ include "studio.appHost" . }}"
+              value: {{ include "studio.webClientUrl" . | quote }}
             - name: API_URL
-              value: "{{ .Values.config.connectionType }}://{{ include "studio.appHost" . }}/api"
+              value: {{ printf "%s/api" (include "studio.webClientUrl" .) | quote }}
             - name: AUTH_SECRET
               valueFrom:
                 secretKeyRef:
@@ -101,13 +101,8 @@ spec:
             {{- end }}
             {{- include "studio.app.aiTagging.env" (dict "aiTagging" .Values.app.aiTagging "env" (.Values.app.env | default list)) | nindent 12 }}
             - name: BETTER_AUTH_BASE_URL
-              value: "{{ .Values.config.connectionType }}://{{ include "studio.appHost" . }}"
-            {{- if .Values.rasaPro.enabled }}
-            - name: MS_API_URL
-              value: "http://{{ include "studio.rasaPro.fullname" . }}:{{ .Values.rasaPro.service.port }}"
-            - name: COPILOT_API_URL
-              value: "http://{{ include "studio.rasaPro.fullname" . }}:{{ .Values.rasaPro.service.port }}/builderservice"
-            {{- end }}
+              value: {{ include "studio.webClientUrl" . | quote }}
+            {{- include "studio.app.rasaPro.env" . | nindent 12 }}
             - name: STUDIO_ROLE
               value: "app"
             - name: ENABLE_EVENT_INGESTION

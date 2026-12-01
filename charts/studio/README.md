@@ -2,7 +2,7 @@
 
 A Rasa Studio Helm chart for Kubernetes
 
-![Version: 3.0.0-rc.75](https://img.shields.io/badge/Version-3.0.0--rc.75-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square)
+![Version: 3.0.0-rc.76](https://img.shields.io/badge/Version-3.0.0--rc.76-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square)
 
 ## Architecture
 
@@ -70,7 +70,7 @@ You can install the chart from either the OCI registry or the GitHub Helm reposi
 To install the chart with the release name `my-release`:
 
 ```console
-$ helm install my-release oci://europe-west3-docker.pkg.dev/rasa-releases/helm-charts/studio --version 3.0.0-rc.75
+$ helm install my-release oci://europe-west3-docker.pkg.dev/rasa-releases/helm-charts/studio --version 3.0.0-rc.76
 ```
 
 ### Option 2: Install from GitHub Helm Repository
@@ -85,7 +85,7 @@ $ helm repo update
 Then install the chart:
 
 ```console
-$ helm install my-release rasa/studio --version 3.0.0-rc.75
+$ helm install my-release rasa/studio --version 3.0.0-rc.76
 ```
 
 ## Quick Start
@@ -137,13 +137,13 @@ You can pull the chart from either source:
 ### From OCI Registry:
 
 ```console
-$ helm pull oci://europe-west3-docker.pkg.dev/rasa-releases/helm-charts/studio --version 3.0.0-rc.75
+$ helm pull oci://europe-west3-docker.pkg.dev/rasa-releases/helm-charts/studio --version 3.0.0-rc.76
 ```
 
 ### From GitHub Helm Repository:
 
 ```console
-$ helm pull rasa/studio --version 3.0.0-rc.75
+$ helm pull rasa/studio --version 3.0.0-rc.76
 ```
 
 ## General Configuration
@@ -213,8 +213,9 @@ each ingress uses its own host (`app.ingress.hostName`,
 fails the render when it is enabled and no host resolves, because a hostless
 ingress would match every hostname and expose the builder routes, which have no
 login check. Set a host, or set `rasaPro.ingress.enabled=false`. The Studio app
-ingress without a host still renders empty (match-all) rules and relative
-browser URLs.
+needs a host even with `app.ingress.enabled=false`: Better Auth, the Rasa Pro
+token issuer and the browser URLs are built from it, so the render fails
+without one.
 
 ## Database Configuration
 

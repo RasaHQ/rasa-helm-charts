@@ -213,8 +213,9 @@ each ingress uses its own host (`app.ingress.hostName`,
 fails the render when it is enabled and no host resolves, because a hostless
 ingress would match every hostname and expose the builder routes, which have no
 login check. Set a host, or set `rasaPro.ingress.enabled=false`. The Studio app
-ingress without a host still renders empty (match-all) rules and relative
-browser URLs.
+needs a host even with `app.ingress.enabled=false`: Better Auth, the Rasa Pro
+token issuer and the browser URLs are built from it, so the render fails
+without one.
 
 ## Database Configuration
 

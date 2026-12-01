@@ -372,7 +372,7 @@ each: a user entry with the same name replaces the chart's.
 - name: STUDIO_AUTH_URL
   value: {{ printf "http://%s-app:%v" (include "studio.fullname" .) .Values.app.service.port | quote }}
 - name: STUDIO_TOKEN_ISSUER
-  value: {{ printf "%s://%s/api/auth" .Values.config.connectionType (include "studio.appHost" .) | quote }}
+  value: {{ printf "%s/api/auth" (include "studio.webClientUrl" .) | quote }}
 - name: STUDIO_EVENTS_CLIENT_ID
   value: "studio-preview"
 {{- end -}}
@@ -530,8 +530,14 @@ Resolve the Studio App ingress host.
 
 
 {{/*
-Studio App external URL for CORS_ORIGINS.
+Studio App external URL: the base of WEB_CLIENT_URL, API_URL,
+BETTER_AUTH_BASE_URL, STUDIO_TOKEN_ISSUER and CORS_ORIGINS. Each of them
+breaks with an empty host, so the render fails instead.
 */}}
 {{- define "studio.webClientUrl" -}}
-{{- printf "%s://%s" .Values.config.connectionType (include "studio.appHost" .) -}}
+{{- $host := include "studio.appHost" . -}}
+{{- if not $host -}}
+{{- fail "Set global.ingressHost or app.ingress.hostName to the host that browsers use for Studio. Better Auth, the Rasa Pro token issuer and the web client URLs are built from it" -}}
+{{- end -}}
+{{- printf "%s://%s" .Values.config.connectionType $host -}}
 {{- end -}}

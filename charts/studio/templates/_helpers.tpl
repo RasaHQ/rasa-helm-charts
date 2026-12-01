@@ -373,8 +373,6 @@ each: a user entry with the same name replaces the chart's.
   value: {{ printf "http://%s-app:%v" (include "studio.fullname" .) .Values.app.service.port | quote }}
 - name: STUDIO_TOKEN_ISSUER
   value: {{ printf "%s/api/auth" (include "studio.webClientUrl" .) | quote }}
-- name: STUDIO_EVENTS_CLIENT_ID
-  value: "studio-preview"
 {{- end -}}
 
 {{/*

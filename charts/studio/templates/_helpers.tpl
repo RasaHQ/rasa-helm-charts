@@ -371,6 +371,10 @@ each: a user entry with the same name replaces the chart's.
   value: {{ include "studio.webClientUrl" . | quote }}
 - name: STUDIO_AUTH_URL
   value: {{ printf "http://%s-app:%v" (include "studio.fullname" .) .Values.app.service.port | quote }}
+- name: STUDIO_TOKEN_ISSUER
+  value: {{ printf "%s://%s/api/auth" .Values.config.connectionType (include "studio.appHost" .) | quote }}
+- name: STUDIO_EVENTS_CLIENT_ID
+  value: "studio-preview"
 {{- end -}}
 
 {{/*
@@ -395,6 +399,13 @@ override, then rasaPro.env.
 - name: {{ .name }}
   value: {{ .value | quote }}
 {{- end }}
+{{- end }}
+{{- if not (has "STUDIO_EVENTS_CLIENT_SECRET" $userNames) }}
+- name: STUDIO_EVENTS_CLIENT_SECRET
+  valueFrom:
+    secretKeyRef:
+      name: studio-preview-events
+      key: STUDIO_EVENTS_CLIENT_SECRET
 {{- end }}
 {{- with .Values.rasaPro.env }}
 {{ include "studio.envList" . }}

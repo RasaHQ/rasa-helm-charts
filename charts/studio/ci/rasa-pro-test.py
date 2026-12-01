@@ -109,11 +109,13 @@ def test_user_env_appended():
     assert r.returncode == 0, r.stderr
     names = [e["name"] for e in rasa_deployment(docs)["spec"]["template"]["spec"]["containers"][0]["env"]]
     assert names == ["RASA_LICENSE", "OPENAI_API_KEY", "RASA_MODEL_SERVER_BASE_URL", "CORS_ORIGINS",
-                     "STUDIO_AUTH_URL", "FOO"], names
+                     "STUDIO_AUTH_URL", "STUDIO_TOKEN_ISSUER", "STUDIO_EVENTS_CLIENT_ID",
+                     "STUDIO_EVENTS_CLIENT_SECRET", "FOO"], names
 
 
 def test_user_env_overrides_derived_vars():
-    for var in ("RASA_MODEL_SERVER_BASE_URL", "CORS_ORIGINS", "STUDIO_AUTH_URL"):
+    for var in ("RASA_MODEL_SERVER_BASE_URL", "CORS_ORIGINS", "STUDIO_AUTH_URL", "STUDIO_TOKEN_ISSUER",
+                "STUDIO_EVENTS_CLIENT_ID", "STUDIO_EVENTS_CLIENT_SECRET"):
         r, docs = render('rasaPro.env=[{"name":"%s","value":"https://override"}]' % var)
         assert r.returncode == 0, r.stderr
         entries = [x for x in rasa_deployment(docs)["spec"]["template"]["spec"]["containers"][0]["env"]

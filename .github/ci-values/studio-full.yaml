@@ -44,5 +44,9 @@ networkPolicy:
         matchLabels:
           kubernetes.io/metadata.name: ingress-nginx
 
-rasa:
-  enabled: true
+rasaPro:
+  # Rasa Pro is native since studio 3.0.0 (no rasa subchart) and on by default.
+  # A PVC instead of the default emptyDir makes persistentvolumeclaim.yaml render.
+  persistence:
+    create: true
+    storageClassName: standard

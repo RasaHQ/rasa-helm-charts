@@ -50,8 +50,8 @@ case "$case_name" in
     ;;
 esac
 
-# Required for charts with subcharts: without it the subchart's objects are
-# silently absent from the render.
+# No chart has dependencies today. Kept so that a future dependency's objects
+# are in the render: without the build they are silently absent.
 helm dependency build "$chart_dir" >/dev/null
 
 if [ -n "$values_file" ]; then

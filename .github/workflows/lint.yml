@@ -111,8 +111,9 @@ jobs:
       #     never saw the Ingress, NetworkPolicy, HPA, PodDisruptionBudget or
       #     the sibling ingestion Deployment at all.
       #
-      # render-all.sh also runs `helm dependency build`, which is required or
-      # the vendored subchart's objects are silently absent (studio 38 -> 27).
+      # render-all.sh also runs `helm dependency build`. No chart has
+      # dependencies today; it stays so a future dependency is not silently
+      # missing from the render.
       - name: Render every case for this chart
         run: .github/scripts/render-all.sh rendered ${{ matrix.charts }}
 

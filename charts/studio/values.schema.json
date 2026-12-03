@@ -355,11 +355,6 @@
               "description": "Turns on AI tagging in Conversation Review, in the backend and the browser. Accepts a boolean or the strings \"true\" and \"false\".",
               "type": ["boolean", "string"],
               "enum": [true, false, "true", "false"]
-            },
-            "proUrl": {
-              "description": "Rasa Pro tagging endpoint. Empty means AI tagging is not configured.",
-              "type": "string",
-              "pattern": "^$|^https?://"
             }
           },
           "additionalProperties": false

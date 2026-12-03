@@ -238,13 +238,13 @@ Either way, keep credentials out of the file as `${VAR}` placeholders and inject
 
 **mountModelsVolume:**
 
-By default, the chart mounts a models volume to the Rasa deployment at `/app/models`. If you prefer to mount models from a different source or bake them into the image, you can disable this behavior:
+By default, the chart mounts a models volume to the Rasa deployment at `/app/builds`. If you prefer to mount models from a different source or bake them into the image, you can disable this behavior:
 
 ```yaml
 mountModelsVolume: false
 ```
 
-When disabled, it is expected that the models are mounted to the `/app/models` directory or baked into the image.
+When disabled, it is expected that the models are mounted to the `/app/builds` directory or baked into the image.
 
 ### Configuring API Authentication
 
@@ -565,7 +565,7 @@ envFrom:
 
 ### Loading Initial Models
 
-Use `initContainers` to download a model before the Rasa server starts. The init container shares the `/app/models` volume with the main container:
+Use `initContainers` to download a model before the Rasa server starts. The init container shares the `/app/builds` volume with the main container:
 
 ```yaml
 initContainers:
@@ -573,9 +573,9 @@ initContainers:
     image: alpine
     command: ["/bin/sh", "-c"]
     args:
-      - wget https://my-model-server.example.com/models/model.tar.gz -O /app/models/model.tar.gz
+      - wget https://my-model-server.example.com/models/model.tar.gz -O /app/builds/model.tar.gz
     volumeMounts:
-      - mountPath: /app/models
+      - mountPath: /app/builds
         name: models
 ```
 

@@ -46,7 +46,7 @@ itself needs no write access, so it is deliberately not mounted over.
 {{- end }}
 {{ if .Values.mountModelsVolume -}}
 - name: "models"
-  mountPath: "/app/models"
+  mountPath: "/app/builds"
 {{- end }}
 {{ if .Values.containerSecurityContext.readOnlyRootFilesystem -}}
 - name: "writable-tmp"

@@ -7,7 +7,7 @@ Upgrade notes for breaking chart releases. For everything else see
 
 **Check your cluster version first.** 3.0.0 raises the chart's floor to Kubernetes **1.31**, up from the 1.23 that 2.x enforced. The PodDisruptionBudget's `unhealthyPodEvictionPolicy` is stable only from 1.31. On an older cluster `helm upgrade` refuses to run and nothing below this line applies — upgrade the cluster, or stay on 2.x.
 
-Five changes need work **outside** your values file. Everything else is a values edit or a changed default.
+Six changes need work **outside** your values file. Everything else is a values edit or a changed default.
 
 ### 1. Delete the Deployment first — the selector is immutable
 
@@ -98,6 +98,16 @@ They are **ignored, not rejected**. A leftover `tracker_store` is silently dropp
 `rasa.integrations` **replaces** the `integrations.yml` in your trained project, so supply the whole file. With both `rasa.integrations` and `rasa.integrationsRaw` empty, or with `mountDefaultConfigmap: false`, the chart creates no ConfigMap and mounts nothing — you then supply `/app/integrations.yml` yourself, baked into the image or mounted through `extraVolumes`; see [Running without the chart's ConfigMap](README.md#mount-configuration-options). Remove any `endpoints.yml` you mount at `/app`.
 
 See [Keys this file does not accept](https://mantle.rasa.com/reference/integrations-yml#keys-this-file-does-not-accept) for the full list.
+
+### 6. The models volume moved from `/app/models` to `/app/builds`
+
+The default image reads and writes models in `/app/builds`; it no longer looks in `/app/models`. The chart's `models` volume (`mountModelsVolume`) is now mounted at `/app/builds`. Move everything that put a model at the old path:
+
+- `initContainers` that download a model — change their `volumeMounts` and target path to `/app/builds`.
+- `extraVolumeMounts` that mount models at `/app/models`.
+- Custom images with a model baked into `/app/models`.
+
+A reinstall (`helm uninstall` then `helm install`) is recommended over an in-place upgrade.
 
 ### Deployment settings moved to the chart root
 

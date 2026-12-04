@@ -1,0 +1,42 @@
+{{- include "studio.rasaPro.validate" . -}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: studio-web-client-configmap
+data:
+  windowVariables: |
+    {{- /* With no host configured anywhere, fall back to same-origin relative
+           URLs instead of emitting malformed absolutes like "http:///api". */}}
+    {{- if include "studio.appHost" . }}
+    window.API_ENDPOINT = "{{ .Values.config.connectionType }}://{{ include "studio.appHost" . }}/api";
+    {{- else }}
+    window.API_ENDPOINT = "/api";
+    {{- end }}
+    {{- if hasKey (.Values.app.webClient.config | default dict) "MS_API_URL" }}
+    window.MS_API_URL = {{ .Values.app.webClient.config.MS_API_URL | quote }};
+    {{- else if and .Values.rasaPro.enabled (include "studio.rasaPro.host" .) }}
+    window.MS_API_URL = "{{ include "studio.rasaPro.publicUrl" . }}";
+    {{- else }}
+    window.MS_API_URL = "";
+    {{- end }}
+    {{- /* Where the builder is. The web client appends /api itself. */}}
+    {{- if hasKey (.Values.app.webClient.config | default dict) "COPILOT_API_URL" }}
+    window.COPILOT_API_URL = {{ .Values.app.webClient.config.COPILOT_API_URL | quote }};
+    {{- else if and .Values.rasaPro.enabled (include "studio.rasaPro.host" .) }}
+    window.COPILOT_API_URL = "{{ include "studio.rasaPro.publicUrl" . }}/builderservice";
+    {{- else }}
+    window.COPILOT_API_URL = "";
+    {{- end }}
+    {{- if not (hasKey (.Values.app.webClient.config | default dict) "FEATURE_FLAG_AI_TAGGING") }}
+    window.FEATURE_FLAG_AI_TAGGING = {{ .Values.app.aiTagging.enabled | toString | quote }};
+    {{- end }}
+    {{- range $key, $value := .Values.app.webClient.config }}
+    {{- if hasPrefix "FEATURE_FLAG_" $key }}
+    window.{{ $key }} = {{ $value | quote }};
+    {{- end }}
+    {{- end }}
+    {{- with .Values.app.webClient.config.CURRENT_VERSION_NUMBER }}
+    window.CURRENT_VERSION_NUMBER = {{ . | quote | trim }};
+    {{- else }}
+    window.CURRENT_VERSION_NUMBER = {{ .Values.tag | default .Chart.AppVersion | quote | trim }};
+    {{- end }}

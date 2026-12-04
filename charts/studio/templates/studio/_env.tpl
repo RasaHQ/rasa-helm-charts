@@ -162,15 +162,14 @@ Context is a dict: `aiTagging` is the `app.aiTagging` map, `env` is the
 
 {{/*
 RASA_PRO_URL of the bundled Rasa Pro on the Studio App. Skipped when app.env
-declares RASA_PRO_URL, or MS_API_URL or COPILOT_API_URL, which Studio still
-reads when RASA_PRO_URL is unset.
+declares RASA_PRO_URL.
 Context is the root.
 */}}
 {{- define "studio.app.rasaPro.env" -}}
 {{- if .Values.rasaPro.enabled }}
 {{- $declared := false }}
 {{- range (.Values.app.env | default list) }}
-{{- if has .name (list "RASA_PRO_URL" "MS_API_URL" "COPILOT_API_URL") }}
+{{- if eq .name "RASA_PRO_URL" }}
 {{- $declared = true }}
 {{- end }}
 {{- end }}
@@ -184,7 +183,7 @@ Context is the root.
 
 {{/*
 "true" when the app container gets a non-empty Rasa Pro URL, by Studio's own
-rule: RASA_PRO_URL, else MS_API_URL or COPILOT_API_URL, else the bundled Rasa Pro.
+rule: RASA_PRO_URL, else the bundled Rasa Pro.
 Context is the root.
 */}}
 {{- define "studio.app.rasaProEnabled" -}}
@@ -195,8 +194,6 @@ Context is the root.
 {{- $enabled := .Values.rasaPro.enabled -}}
 {{- if hasKey $set "RASA_PRO_URL" -}}
 {{- $enabled = get $set "RASA_PRO_URL" -}}
-{{- else if or (hasKey $set "MS_API_URL") (hasKey $set "COPILOT_API_URL") -}}
-{{- $enabled = or (get $set "MS_API_URL" | default false) (get $set "COPILOT_API_URL" | default false) -}}
 {{- end -}}
 {{- $enabled | toString -}}
 {{- end -}}

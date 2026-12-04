@@ -201,17 +201,24 @@ def test_app_reaches_bundled_rasa_pro():
 
 
 def test_app_env_url_replaces_the_chart_url():
-    for name in ("RASA_PRO_URL", "MS_API_URL", "COPILOT_API_URL"):
+    r, docs = render('app.env=[{"name":"RASA_PRO_URL","value":"http://ext"}]')
+    assert r.returncode == 0, r.stderr
+    assert app_env_entries(docs, "RASA_PRO_URL") == [{"name": "RASA_PRO_URL", "value": "http://ext"}]
+
+
+def test_old_url_names_do_not_replace_the_chart_url():
+    port = None
+    for name in ("MS_API_URL", "COPILOT_API_URL"):
         r, docs = render(f'app.env=[{{"name":"{name}","value":"http://ext"}}]')
         assert r.returncode == 0, r.stderr
-        assert app_env_entries(docs, name) == [{"name": name, "value": "http://ext"}], name
-        if name != "RASA_PRO_URL":
-            assert not app_env_entries(docs, "RASA_PRO_URL"), name
+        port = port or find(docs, "Service", NAME)["spec"]["ports"][0]["port"]
+        assert env(app_deployment(docs))["RASA_PRO_URL"]["value"] == f"http://{NAME}:{port}", name
 
 
 def rasa_pro_flag(docs):
     cfg = web_client_config(docs)
-    assert "MODEL_SERVICE_ENABLED" not in cfg and "COPILOT_ENABLED" not in cfg, cfg
+    for old in ("MODEL_SERVICE_ENABLED", "COPILOT_ENABLED", "MS_API_URL", "COPILOT_API_URL"):
+        assert old not in cfg, cfg
     assert cfg.count("window.RASA_PRO_ENABLED") == 1, cfg
     return 'window.RASA_PRO_ENABLED = "true"' in cfg
 
@@ -221,10 +228,10 @@ def test_web_client_flag_follows_the_app_url():
         ((), True),
         (("rasaPro.enabled=false",), False),
         (("rasaPro.enabled=false", 'app.env=[{"name":"RASA_PRO_URL","value":"http://ext"}]'), True),
-        (("rasaPro.enabled=false", 'app.env=[{"name":"MS_API_URL","value":"http://ext"}]'), True),
-        (("rasaPro.enabled=false", 'app.env=[{"name":"COPILOT_API_URL","value":"http://ext/builderservice"}]'), True),
+        (("rasaPro.enabled=false", 'app.env=[{"name":"MS_API_URL","value":"http://ext"}]'), False),
+        (("rasaPro.enabled=false", 'app.env=[{"name":"COPILOT_API_URL","value":"http://ext/builderservice"}]'), False),
         (('app.env=[{"name":"RASA_PRO_URL","value":""}]',), False),
-        (('app.env=[{"name":"MS_API_URL","value":""}]',), False),
+        (('app.env=[{"name":"MS_API_URL","value":""}]',), True),
         (("rasaPro.enabled=false", 'app.env=[{"name":"RASA_PRO_URL","valueFrom":{"secretKeyRef":{"name":"s","key":"k"}}}]'), True),
         (("rasaPro.enabled=false", 'app.webClient.config={"RASA_PRO_ENABLED":"true"}'), True),
         (('app.webClient.config={"RASA_PRO_ENABLED":"false"}',), False),
@@ -239,9 +246,6 @@ def test_public_urls():
     r, docs = render('app.ingress.hostName="studio.example.com"',
                      'rasaPro.ingress.hostName="models.example.com"')
     assert r.returncode == 0, r.stderr
-    cfg = web_client_config(docs)
-    assert 'window.MS_API_URL = "http://models.example.com";' in cfg, cfg
-    assert 'window.COPILOT_API_URL = "http://models.example.com/builderservice";' in cfg, cfg
     e = env(rasa_deployment(docs))
     assert e["RASA_MODEL_SERVER_BASE_URL"]["value"] == "http://models.example.com/modelservice"
     assert e["CORS_ORIGINS"]["value"] == "http://studio.example.com"
@@ -293,7 +297,7 @@ def test_disabled_renders_no_rasa_pro():
     assert r.returncode == 0, r.stderr
     assert not [d for d in docs if d["metadata"]["name"] == NAME], "Rasa Pro objects rendered"
     assert find(docs, "ConfigMap", "shared-environment") is None
-    assert 'window.COPILOT_API_URL = "";' in web_client_config(docs)
+    assert rasa_pro_flag(docs), web_client_config(docs)
 
 
 def test_stale_rasa_key_fails():

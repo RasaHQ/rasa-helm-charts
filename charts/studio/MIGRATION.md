@@ -182,17 +182,18 @@ values always render as quoted strings.
 # Before
 webClient:
   environmentVariables:
-    MS_API_URL: "https://studio.example.com"
+    FEATURE_FLAG_EXAMPLE: "true"
 
 # After
 app:
   webClient:
     config:
-      MS_API_URL: "https://studio.example.com"
+      FEATURE_FLAG_EXAMPLE: "true"
 ```
 
-Setting `MS_API_URL` on `app.env` has no effect on `window.MS_API_URL` — only
-`app.webClient.config.MS_API_URL` does.
+Studio no longer reads `MS_API_URL` or `COPILOT_API_URL`, in `app.env` or in
+`app.webClient.config`. Set `RASA_PRO_URL` in `app.env` instead. See the table
+in the next section.
 
 ### Rasa Pro runs the combined builder service
 
@@ -210,10 +211,10 @@ What to check in your values:
 | if you set | then |
 |---|---|
 | `rasaPro.image.tag` | Use a Rasa Pro build that contains `rasa.combined_builder_service`, and the full image, not the lite one. An older image fails at start with `No module named rasa.combined_builder_service`. |
-| `rasaPro.ingress.hostName` (every split-host install) | Set the host only. The paths are fixed to `/modelservice` and `/builderservice` and the chart builds the browser URLs from them. There is no way to add a catch-all `/` path, which is deliberate: the service also serves `/webhooks/...`, `/inspector.io` and `/swagger...` at the root with no login check. |
+| `rasaPro.ingress.hostName` (every split-host install) | Set the host only. The paths are fixed to `/modelservice` and `/builderservice`. There is no way to add a catch-all `/` path, which is deliberate: the service also serves `/webhooks/...`, `/inspector.io` and `/swagger...` at the root with no login check. |
 | `rasaPro.persistence` | Turn it on if you use Copilot. The old subchart default mounted no volume. 3.0.0 mounts an `emptyDir` at `/app/working-data` (cap it with `rasaPro.persistence.emptyDir.sizeLimit`). It survives container restarts but not pod replacement, so the builder's agents and Copilot history are lost on `helm upgrade`. |
-| `app.webClient.config.COPILOT_API_URL` | Rendered as `window.COPILOT_API_URL`. Unset, it is derived from the ingress host plus `/builderservice`. |
-| `MS_API_URL` or `COPILOT_API_URL` in `app.env` | Replace both with one `RASA_PRO_URL`, the Rasa Pro root URL without a path. Studio still reads the old names for one release when `RASA_PRO_URL` is not set. While `app.env` declares any of the three, the chart sets no `RASA_PRO_URL`. |
+| `app.webClient.config.MS_API_URL` or `COPILOT_API_URL` | Remove them. The chart no longer renders them, and Studio no longer reads them. The browser calls Rasa Pro through Studio. |
+| `MS_API_URL` or `COPILOT_API_URL` in `app.env` | Replace both with one `RASA_PRO_URL`, the Rasa Pro root URL without a path. Studio no longer reads the old names. |
 
 Expect the pod to need about 2 GB of memory at rest, before any training.
 
@@ -223,8 +224,8 @@ The `&dns_hostname` YAML anchor and `config.ingressHost` are removed, and a
 value left there is silently ignored — move it before upgrading.
 
 - **Single host:** set `global.ingressHost` once. The app ingress, the Rasa Pro
-  model-service ingress, and every derived URL (`window.MS_API_URL`,
-  `window.COPILOT_API_URL`, `RASA_MODEL_SERVER_BASE_URL`, `WEB_CLIENT_URL`, `CORS_ORIGINS`) follow it.
+  model-service ingress, and every derived URL (`RASA_MODEL_SERVER_BASE_URL`,
+  `WEB_CLIENT_URL`, `CORS_ORIGINS`) follow it.
 - **Split host:** leave `global.ingressHost` **unset** and set
   `app.ingress.hostName` and `rasaPro.ingress.hostName`.
 
@@ -337,7 +338,7 @@ contains `studio`), so Helm removes the old ones itself.
 >   binding to the new name, or keep the old one with
 >   `rasaPro.serviceAccount.name: rasapro`.
 > - **Anything addressing the old Service.** A hardcoded `http://rasapro` (an
->   `app.env` `MS_API_URL`, another workload) no longer resolves. Point it at
+>   `app.env` `RASA_PRO_URL`, another workload) no longer resolves. Point it at
 >   `<fullname>-rasa-pro`, or use the public ingress host.
 >
 > `<fullname>` is `<release>-studio`, or just `<release>` when the release name

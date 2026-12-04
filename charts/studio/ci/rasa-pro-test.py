@@ -135,6 +135,14 @@ def test_user_env_collision_fails():
         assert var in r.stderr, r.stderr
 
 
+def test_app_env_collision_fails():
+    for var, path in (("STUDIO_ENCRYPTION_KEY", "app.encryptionKey"),
+                      ("STUDIO_EVENTS_CLIENT_SECRET", "app.previewEventsSecret")):
+        r, _ = render('app.env=[{"name":"%s","value":"x"}]' % var)
+        assert r.returncode != 0, f"{var} collision rendered"
+        assert var in r.stderr and path in r.stderr, r.stderr
+
+
 ADMIN = 'app.initialAdmin.email="admin@example.com"'
 
 
@@ -520,6 +528,47 @@ def test_netpol_without_rasa_pro_has_no_dangling_rules():
         assert 8000 not in policy_ports(d), d["metadata"]["name"]
         assert (d["spec"]["podSelector"].get("matchLabels") or {}).get(
             "app.kubernetes.io/component") != "rasa-pro", d["metadata"]["name"]
+
+
+APP = {**SELECTOR, "app.kubernetes.io/component": "studio-app"}
+
+
+def allows(docs, pod, direction, peer, port):
+    """True when a NetworkPolicy selecting pod admits traffic with peer on port."""
+    key = "from" if direction == "Ingress" else "to"
+    for d in docs:
+        if d["kind"] != "NetworkPolicy" or not selects(d, pod) or direction not in d["spec"]["policyTypes"]:
+            continue
+        for rule in d["spec"].get(direction.lower(), []):
+            ports = [p["port"] for p in rule.get("ports", [])]
+            peers = rule.get(key, [])
+            if ports and port not in ports:
+                continue
+            if not peers or any("namespaceSelector" not in p and "podSelector" in p and all(
+                    peer.get(k) == v for k, v in p["podSelector"].get("matchLabels", {}).items())
+                    for p in peers):
+                return True
+    return False
+
+
+def test_netpol_app_and_rasa_pro_reach_each_other():
+    for extra, app_port in (((), 4000), (("app.service.targetPort=5000",), 5000)):
+        r, docs = render(*netpol_set(*extra))
+        assert r.returncode == 0, r.stderr
+        assert allows(docs, APP, "Egress", SELECTOR, 8000), "app cannot reach rasa-pro:8000"
+        assert allows(docs, SELECTOR, "Ingress", APP, 8000), "rasa-pro does not admit the app on 8000"
+        assert allows(docs, SELECTOR, "Egress", APP, app_port), f"rasa-pro cannot reach app:{app_port}"
+        assert allows(docs, APP, "Ingress", SELECTOR, app_port), f"app does not admit rasa-pro on {app_port}"
+
+
+def test_netpol_app_rasa_pro_adds_no_ingress_isolation():
+    loose = dict(NETPOL, denyAll=False, nodeCIDR=[], allowIngressFrom=[])
+    r, docs = render("networkPolicy=" + json.dumps(loose))
+    assert r.returncode == 0, r.stderr
+    for d in docs:
+        if d["kind"] == "NetworkPolicy":
+            assert "Ingress" not in d["spec"]["policyTypes"], d["metadata"]["name"]
+    assert allows(docs, APP, "Egress", SELECTOR, 8000), "app cannot reach rasa-pro:8000"
 
 
 def test_netpol_ingress_off_drops_8000_from_allow_ingress():

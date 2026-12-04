@@ -247,7 +247,7 @@ had to set the same values twice.
 |---|---|
 | Event ingestion topology is explicit | Pick one `eventIngestion.mode`: `disabled` (default, no consumer; Mantle agents send events over HTTP), `colocated` (consumers on the app pod), or `separate` (a sibling `{release}-app-ingestion` Deployment). A Kafka install must set `colocated` or `separate`, or Studio stops reading the topic without any error. In `separate` the app pod gets `ENABLE_EVENT_INGESTION=false` and no `KAFKA_*` variables at all, so the two can never double-consume. |
 | `rasaPro.env` appends, and cannot re-declare the credentials | The old `rasa.overrideEnv` replaced the chart's list wholesale. `rasaPro.env` is appended after `RASA_LICENSE` and `OPENAI_API_KEY`, which the chart sets from `rasaPro.license` and `rasaPro.openaiApiKey`. Declaring either name in `rasaPro.env` fails the render, naming the variable. `STUDIO_EVENTS_CLIENT_SECRET` fails the same way: set it with `app.previewEventsSecret`. |
-| `studio-secrets` needs two new keys | Add `STUDIO_ENCRYPTION_KEY` (32 random bytes, base64url, no padding) and `STUDIO_EVENTS_CLIENT_SECRET` (`rsc_` plus random characters) before the upgrade, or the app and Rasa Pro pods do not start. The README, "Create the `studio-secrets` Secret", has the commands. Never change `STUDIO_ENCRYPTION_KEY` after the first start. To read them from another Secret, set `app.encryptionKey` and `app.previewEventsSecret`. |
+| `studio-secrets` needs two new keys | Add `STUDIO_ENCRYPTION_KEY` (32 random bytes, base64url, no padding) and `STUDIO_EVENTS_CLIENT_SECRET` (`rsc_` plus random characters) before the upgrade, or the app and Rasa Pro pods do not start. The README, "Create the `studio-secrets` Secret", has the commands. Never change `STUDIO_ENCRYPTION_KEY` after the first start. To read them from another Secret, set `app.encryptionKey` and `app.previewEventsSecret`. Remove any `app.env` entry for either name: the render fails when `app.env` declares one. |
 | `config.database.host` must be a real host | There is no default. The schema rejects an unset or empty value at install time with `at '/config/database': missing property 'host'`. |
 | The Studio app needs a host | Set `global.ingressHost` or `app.ingress.hostName`, also when `app.ingress.enabled` is false. Better Auth, the Rasa Pro token issuer and the browser URLs are built from it, so the render fails without one. Before, the chart rendered `http://` and relative browser URLs. |
 | `Chart.yaml` declares `appVersion`, which drives the image tag | `tag` is empty by default and follows `appVersion`, so **a chart upgrade moves the image**. Set an exact tag to pin. |
@@ -357,29 +357,12 @@ LLM providers and licence checks. The chart adds
 `<fullname>-rasa-pro-kubelet-access` and `<fullname>-rasa-pro-allow-ingress`
 policies for probes and ingress on port 8000.
 
-**Keeping 443 is not enough with `denyAll`.** Rasa Pro calls the Studio app
-(`STUDIO_AUTH_URL`, app pod port `app.service.targetPort`, 4000 by default) and
-`denyAll` blocks that in both directions. Until a dedicated policy lands
-(follow-up #445), add:
-
-```yaml
-networkPolicy:
-  egressPorts:
-    - { port: 443, protocol: TCP }
-    - { port: 4000, protocol: TCP }      # app.service.targetPort
-  allowIngressFrom:
-    # ...your existing ingress controller peer, plus:
-    - podSelector:
-        matchLabels:
-          app.kubernetes.io/name: studio                # studio.name
-          app.kubernetes.io/instance: <release-name>
-          app.kubernetes.io/component: rasa-pro
-```
-
-The first adds the app port to the egress allow list (it applies to Rasa Pro
-pods because they share Studio's selector labels). The second lets Rasa Pro pods
-reach the app on the same port. The peer also lands in the Rasa Pro port 8000
-ingress rule, which is harmless.
+**The app and Rasa Pro reach each other.** The app forwards browser calls to
+Rasa Pro on port 8000, and Rasa Pro calls the app back on `STUDIO_AUTH_URL`
+(`app.service.targetPort`, 4000 by default). With `networkPolicy.enabled`, the
+`<fullname>-app-allow-rasa-pro` and `<fullname>-rasa-pro-allow-app` policies
+allow both directions. If you added port 4000 to `networkPolicy.egressPorts` or
+a Rasa Pro peer to `networkPolicy.allowIngressFrom` for this, you can remove them.
 
 > **You are not affected by the Rasa Pro licence Secret rename.** The standalone
 > chart renamed `rasaProLicense` to `rasa.license` with upper-snake-case Secret

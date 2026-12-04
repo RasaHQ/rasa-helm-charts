@@ -212,6 +212,8 @@ app:
   # merge lists) — copy the default entries you want to keep.
   # NOTE: With rasaPro.enabled the chart sets MS_API_URL and COPILOT_API_URL. For an
   # external Rasa Pro, set them here.
+  # NOTE: Do not set STUDIO_ENCRYPTION_KEY or STUDIO_EVENTS_CLIENT_SECRET here: the
+  # render fails. Use app.encryptionKey and app.previewEventsSecret.
   # Example:
   #   - name: MY_VAR
   #     value: "my-value"

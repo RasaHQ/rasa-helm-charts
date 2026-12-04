@@ -436,6 +436,21 @@ server-side apply and are ambiguous).
 {{- end -}}
 
 {{/*
+app.env must not re-declare a secret the chart sets on the app: a duplicate
+name breaks server-side apply, and the app and Rasa Pro could read different
+STUDIO_EVENTS_CLIENT_SECRET values.
+*/}}
+{{- define "studio.app.validate" -}}
+{{- $owned := dict "STUDIO_ENCRYPTION_KEY" "app.encryptionKey" "STUDIO_EVENTS_CLIENT_SECRET" "app.previewEventsSecret" -}}
+{{- range (.Values.app.env | default list) -}}
+{{- $name := toString .name -}}
+{{- with get $owned $name -}}
+{{- fail (printf "app.env declares %s, which the chart sets itself. Set it with %s instead" $name .) -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+
+{{/*
 Validate values the chart cannot install without.
 
 Only covers what is visible at render time. Secret *contents* are not — a short

@@ -2,7 +2,7 @@
 
 A Rasa Studio Helm chart for Kubernetes
 
-![Version: 3.0.0-rc.78](https://img.shields.io/badge/Version-3.0.0--rc.78-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square)
+![Version: 3.0.0-rc.79](https://img.shields.io/badge/Version-3.0.0--rc.79-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square)
 
 ## Architecture
 
@@ -70,7 +70,7 @@ You can install the chart from either the OCI registry or the GitHub Helm reposi
 To install the chart with the release name `my-release`:
 
 ```console
-$ helm install my-release oci://europe-west3-docker.pkg.dev/rasa-releases/helm-charts/studio --version 3.0.0-rc.78
+$ helm install my-release oci://europe-west3-docker.pkg.dev/rasa-releases/helm-charts/studio --version 3.0.0-rc.79
 ```
 
 ### Option 2: Install from GitHub Helm Repository
@@ -85,7 +85,7 @@ $ helm repo update
 Then install the chart:
 
 ```console
-$ helm install my-release rasa/studio --version 3.0.0-rc.78
+$ helm install my-release rasa/studio --version 3.0.0-rc.79
 ```
 
 ## Quick Start
@@ -137,13 +137,13 @@ You can pull the chart from either source:
 ### From OCI Registry:
 
 ```console
-$ helm pull oci://europe-west3-docker.pkg.dev/rasa-releases/helm-charts/studio --version 3.0.0-rc.78
+$ helm pull oci://europe-west3-docker.pkg.dev/rasa-releases/helm-charts/studio --version 3.0.0-rc.79
 ```
 
 ### From GitHub Helm Repository:
 
 ```console
-$ helm pull rasa/studio --version 3.0.0-rc.78
+$ helm pull rasa/studio --version 3.0.0-rc.79
 ```
 
 ## General Configuration
@@ -308,10 +308,12 @@ rasaPro:
 When `rasaPro.enabled: true`, the chart configures Rasa Pro to:
 - Start the combined builder service, `python -m rasa.combined_builder_service`, on port `8000`
 - Read the license and OpenAI API key from `studio-secrets` (`rasaPro.license`, `rasaPro.openaiApiKey`)
+- Read `STUDIO_EVENTS_CLIENT_SECRET` from `app.previewEventsSecret`, the same key the app reads, so preview bots can send events to Studio
 - Expose the model server at `/modelservice` and the builder at `/builderservice` on the shared ingress host
 - Use `/modelservice/health` for the startup, liveness and readiness probes on port `8000`
 - Set `RASA_MODEL_SERVER_BASE_URL` and `CORS_ORIGINS` in the container env, derived from `config.connectionType`, the ingress host, and `/modelservice`
 - Set `STUDIO_AUTH_URL` (in-cluster Studio app service URL) the same way, so the model service can introspect Studio sessions for authentication
+- Set `STUDIO_TOKEN_ISSUER` to `<Studio URL>/api/auth`, the issuer of the tokens that Studio sends to Rasa Pro
 - Set `window.MS_API_URL` on the web client to the model service external host (without the ingress path prefix)
 - Set `window.COPILOT_API_URL` on the web client to the same host plus `/builderservice`
 - Run one replica with a `Recreate` update strategy. `rasaPro.replicaCount` must be `0` (paused) or `1`; any other value fails the render
@@ -323,15 +325,24 @@ The PersistentVolumeClaim keeps its name, `rasa-pro-data-pvc-<namespace>`.
 > by `rasaPro:`. A leftover `rasa:` block fails the render with a pointer to the
 > key table in [MIGRATION.md](MIGRATION.md).
 
-When `rasaPro.enabled: false` and the combined builder service runs elsewhere, set both **browser** URLs via the web client ConfigMap (the Studio API process does not read them):
+When `rasaPro.enabled: false` and the combined builder service runs elsewhere, set both URLs in `app.env`. The Studio backend forwards browser calls to them, so they must be reachable from the app pod. The web client turns preview on when the app has `MS_API_URL`, and Copilot on when it has `COPILOT_API_URL`:
 
 ```yaml
 app:
-  webClient:
-    config:
-      MS_API_URL: "https://models.example.com"
-      COPILOT_API_URL: "https://models.example.com/builderservice"
+  env:
+    - name: MS_API_URL
+      value: "http://rasa-pro.rasa.svc.cluster.local:8000"
+    - name: COPILOT_API_URL
+      value: "http://rasa-pro.rasa.svc.cluster.local:8000/builderservice"
 ```
+
+`app.webClient.config.MS_API_URL` and `COPILOT_API_URL` set only `window.MS_API_URL` and `window.COPILOT_API_URL`. They do not turn the features on.
+
+Set these on the external Rasa Pro, as the chart does on the bundled one:
+
+- `STUDIO_EVENTS_CLIENT_SECRET`: the same value as in `studio-secrets`
+- `STUDIO_TOKEN_ISSUER`: `<Studio URL>/api/auth`, for example `https://studio.example.com/api/auth`
+- `STUDIO_AUTH_URL`: a Studio app URL that Rasa Pro can reach
 
 ### The builder
 
@@ -378,7 +389,7 @@ The following environment variables can be configured on the Rasa Pro model serv
 | `MAX_PARALLEL_BOT_RUNS` | Maximum number of parallel bot conversations the model service will handle simultaneously | `10` |
 | `RASA_REMOTE_STORAGE` | Cloud storage backend where trained models are uploaded — `aws`, `gcs` or `azure`. Unset means models stay on local disk. See [Model Storage](#model-storage). | `None` |
 
-`rasaPro.env` is **appended** after the two variables the chart sets itself: `RASA_LICENSE` (from `rasaPro.license`) and `OPENAI_API_KEY` (from `rasaPro.openaiApiKey`). Re-declaring either of those in `rasaPro.env` fails the render. To source them from a different Secret, change `rasaPro.license` / `rasaPro.openaiApiKey`.
+`rasaPro.env` is **appended** after the three variables the chart sets itself: `RASA_LICENSE` (from `rasaPro.license`), `OPENAI_API_KEY` (from `rasaPro.openaiApiKey`) and `STUDIO_EVENTS_CLIENT_SECRET` (from `app.previewEventsSecret`). Re-declaring any of those in `rasaPro.env` fails the render. To source them from a different Secret, change `rasaPro.license` / `rasaPro.openaiApiKey` / `app.previewEventsSecret`.
 
 ```yaml
 rasaPro:
@@ -392,7 +403,7 @@ rasaPro:
       value: "aws"
 ```
 
-`rasaPro.envFrom` adds `envFrom` sources. To override `RASA_MODEL_SERVER_BASE_URL`, `CORS_ORIGINS` or `STUDIO_AUTH_URL`, set the same name in `rasaPro.env`: it replaces the chart's entry. `envFrom` cannot override them, because container `env` always wins over `envFrom`.
+`rasaPro.envFrom` adds `envFrom` sources. To override `RASA_MODEL_SERVER_BASE_URL`, `CORS_ORIGINS`, `STUDIO_AUTH_URL` or `STUDIO_TOKEN_ISSUER`, set the same name in `rasaPro.env`: it replaces the chart's entry. `envFrom` cannot override them, because container `env` always wins over `envFrom`.
 
 ### Init and extra containers
 
@@ -764,7 +775,7 @@ With `"https"`, better-auth sets the `Secure` flag on session cookies, and Studi
   ```yaml
   app:
     ingress:
-      annotations:
+      extraAnnotations:
         nginx.ingress.kubernetes.io/force-ssl-redirect: "true"
   ```
 
@@ -864,6 +875,7 @@ All policies are named after the release and select only its pods.
 | `kubelet-access` | `nodeCIDR` set | probe traffic from the nodes to the app pods |
 | `allow-egress` | `egressPorts` non-empty | outbound to the listed ports |
 | `allow-ingress` | `allowIngressFrom` non-empty | inbound from the listed peers |
+| `app-allow-rasa-pro`, `rasa-pro-allow-app` | `rasaPro.enabled` | the app to Rasa Pro on `8000`, and Rasa Pro to the app on `app.service.targetPort` |
 
 With `denyAll: true` you **must** set the last three, or Studio cannot reach its database and nothing can reach Studio:
 
@@ -889,7 +901,7 @@ networkPolicy:
 
 > **Note:** these policies also select the Rasa Pro pods (they share Studio's selector labels), so Rasa Pro's egress is limited to `networkPolicy.egressPorts`. Rasa Pro needs 443 for LLM providers and licence checks. Probes (kubelet to port `8000`) and ingress to port `8000` are allowed by the chart's `<fullname>-rasa-pro-kubelet-access` and `<fullname>-rasa-pro-allow-ingress` policies.
 
-> **Note:** keeping 443 is not enough with `denyAll`. Rasa Pro calls the Studio app (`STUDIO_AUTH_URL`, on `app.service.targetPort`, 4000 by default), and `denyAll` blocks that in both directions. Until a dedicated policy lands (follow-up #445), add the app port to `networkPolicy.egressPorts` (`{ port: 4000, protocol: TCP }`) and a peer to `networkPolicy.allowIngressFrom` selecting the Rasa Pro pods: `podSelector` with `app.kubernetes.io/name: studio`, `app.kubernetes.io/instance: <release-name>` and `app.kubernetes.io/component: rasa-pro`. See [MIGRATION.md](MIGRATION.md).
+> **Note:** the app forwards browser calls to Rasa Pro on port `8000`, and Rasa Pro calls the app back on `STUDIO_AUTH_URL` (`app.service.targetPort`, 4000 by default). The `<fullname>-app-allow-rasa-pro` and `<fullname>-rasa-pro-allow-app` policies allow both directions. They add the `Ingress` policy type only when `denyAll`, `nodeCIDR` or `allowIngressFrom` already restricts inbound traffic.
 
 ## Database Migration
 
@@ -951,7 +963,7 @@ changes need work outside your values file.
 | app.autoscaling.minReplicas | int | Minimum number of replicas. | `1` |
 | app.autoscaling.targetCPUUtilizationPercentage | int | Target CPU utilization percentage. The HPA will scale the deployment to maintain this CPU utilization. Ref: https://kubernetes.io/docs/tasks/run-application/horizontal-pod-autoscale/#algorithm-details | `80` |
 | app.encryptionKey | object | Key that encrypts the secrets Studio stores. 32 bytes, base64url, no padding. It must never change. Stored in a Kubernetes secret. Required. | `{"secretKey":"STUDIO_ENCRYPTION_KEY","secretName":"studio-secrets"}` |
-| app.env | list | Extra environment variables for the Studio App container, in native Kubernetes EnvVar format (name + value or valueFrom). NOTE: a user-supplied list REPLACES this default list wholesale (Helm does not merge lists) — copy the default entries you want to keep. NOTE: With rasaPro.enabled the chart sets MS_API_URL and COPILOT_API_URL. For an external Rasa Pro, set them here. Example:   - name: MY_VAR     value: "my-value"   - name: MY_SECRET_VAR     valueFrom:       secretKeyRef:         name: my-secret         key: MY_SECRET_KEY | `[{"name":"DELETE_CONVERSATIONS_CRON_EXPRESSION","value":"0 * * * *"},{"name":"STUDIO_TELEMETRY_ENABLED","value":"true"},{"name":"STUDIO_USER_ID_TELEMETRY_ENABLED","value":"true"}]` |
+| app.env | list | Extra environment variables for the Studio App container, in native Kubernetes EnvVar format (name + value or valueFrom). NOTE: a user-supplied list REPLACES this default list wholesale (Helm does not merge lists) — copy the default entries you want to keep. NOTE: With rasaPro.enabled the chart sets MS_API_URL and COPILOT_API_URL. For an external Rasa Pro, set them here. NOTE: Do not set STUDIO_ENCRYPTION_KEY or STUDIO_EVENTS_CLIENT_SECRET here: the render fails. Use app.encryptionKey and app.previewEventsSecret. Example:   - name: MY_VAR     value: "my-value"   - name: MY_SECRET_VAR     valueFrom:       secretKeyRef:         name: my-secret         key: MY_SECRET_KEY | `[{"name":"DELETE_CONVERSATIONS_CRON_EXPRESSION","value":"0 * * * *"},{"name":"STUDIO_TELEMETRY_ENABLED","value":"true"},{"name":"STUDIO_USER_ID_TELEMETRY_ENABLED","value":"true"}]` |
 | app.envFrom | list | Additional environment variables from ConfigMap or Secret. These will be mounted as environment variables in the container. Example: - configMapRef:     name: my-configmap - secretRef:     name: my-secret Ref: https://kubernetes.io/docs/tasks/configure-pod-container/configure-pod-configmap/#configure-all-key-value-pairs-in-a-configmap-as-container-environment-variables | `[]` |
 | app.extraContainers | list | Additional containers to run alongside the main Studio App container. These containers will be part of the same pod and share the pod's network namespace. Example: - name: sidecar   image: busybox   command: ["sh", "-c", "while true; do echo 'Sidecar running'; sleep 30; done"] Ref: https://kubernetes.io/docs/concepts/workloads/pods/#how-pods-manage-multiple-containers | `[]` |
 | app.github | object | Optional GitHub App credentials, letting Studio connect projects to GitHub repositories. Three secret references — `appId`, `installationId`, `privateKey` — each a `secretName` + `secretKey` pair, so they may live in one Secret or three. All three or none; a partial block is rejected by the schema. | `{}` |

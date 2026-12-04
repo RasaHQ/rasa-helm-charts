@@ -24,14 +24,11 @@ data:
     {{- if not (hasKey (.Values.app.webClient.config | default dict) "FEATURE_FLAG_AI_TAGGING") }}
     window.FEATURE_FLAG_AI_TAGGING = {{ .Values.app.aiTagging.enabled | toString | quote }};
     {{- end }}
-    {{- if not (hasKey (.Values.app.webClient.config | default dict) "MODEL_SERVICE_ENABLED") }}
-    window.MODEL_SERVICE_ENABLED = {{ include "studio.app.urlEnabled" (dict "root" . "name" "MS_API_URL") | quote }};
-    {{- end }}
-    {{- if not (hasKey (.Values.app.webClient.config | default dict) "COPILOT_ENABLED") }}
-    window.COPILOT_ENABLED = {{ include "studio.app.urlEnabled" (dict "root" . "name" "COPILOT_API_URL") | quote }};
+    {{- if not (hasKey (.Values.app.webClient.config | default dict) "RASA_PRO_ENABLED") }}
+    window.RASA_PRO_ENABLED = {{ include "studio.app.rasaProEnabled" . | quote }};
     {{- end }}
     {{- range $key, $value := .Values.app.webClient.config }}
-    {{- if or (hasPrefix "FEATURE_FLAG_" $key) (has $key (list "MODEL_SERVICE_ENABLED" "COPILOT_ENABLED")) }}
+    {{- if or (hasPrefix "FEATURE_FLAG_" $key) (eq $key "RASA_PRO_ENABLED") }}
     window.{{ $key }} = {{ $value | quote }};
     {{- end }}
     {{- end }}

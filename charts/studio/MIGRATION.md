@@ -213,6 +213,7 @@ What to check in your values:
 | `rasaPro.ingress.hostName` (every split-host install) | Set the host only. The paths are fixed to `/modelservice` and `/builderservice` and the chart builds the browser URLs from them. There is no way to add a catch-all `/` path, which is deliberate: the service also serves `/webhooks/...`, `/inspector.io` and `/swagger...` at the root with no login check. |
 | `rasaPro.persistence` | Turn it on if you use Copilot. The old subchart default mounted no volume. 3.0.0 mounts an `emptyDir` at `/app/working-data` (cap it with `rasaPro.persistence.emptyDir.sizeLimit`). It survives container restarts but not pod replacement, so the builder's agents and Copilot history are lost on `helm upgrade`. |
 | `app.webClient.config.COPILOT_API_URL` | Rendered as `window.COPILOT_API_URL`. Unset, it is derived from the ingress host plus `/builderservice`. |
+| `MS_API_URL` or `COPILOT_API_URL` in `app.env` | Replace both with one `RASA_PRO_URL`, the Rasa Pro root URL without a path. Studio still reads the old names for one release when `RASA_PRO_URL` is not set. While `app.env` declares any of the three, the chart sets no `RASA_PRO_URL`. |
 
 Expect the pod to need about 2 GB of memory at rest, before any training.
 

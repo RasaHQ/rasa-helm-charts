@@ -161,41 +161,42 @@ Context is a dict: `aiTagging` is the `app.aiTagging` map, `env` is the
 
 
 {{/*
-Studio App URLs of the bundled Rasa Pro. A name that app.env declares is
-skipped, so it is never rendered twice.
+RASA_PRO_URL of the bundled Rasa Pro on the Studio App. Skipped when app.env
+declares RASA_PRO_URL, or MS_API_URL or COPILOT_API_URL, which Studio still
+reads when RASA_PRO_URL is unset.
 Context is the root.
 */}}
 {{- define "studio.app.rasaPro.env" -}}
 {{- if .Values.rasaPro.enabled }}
-{{- $names := list }}
+{{- $declared := false }}
 {{- range (.Values.app.env | default list) }}
-{{- $names = append $names .name }}
+{{- if has .name (list "RASA_PRO_URL" "MS_API_URL" "COPILOT_API_URL") }}
+{{- $declared = true }}
 {{- end }}
-{{- $url := printf "http://%s:%v" (include "studio.rasaPro.fullname" .) .Values.rasaPro.service.port }}
-{{- if not (has "MS_API_URL" $names) }}
-- name: MS_API_URL
-  value: {{ $url | quote }}
 {{- end }}
-{{- if not (has "COPILOT_API_URL" $names) }}
-- name: COPILOT_API_URL
-  value: {{ printf "%s/builderservice" $url | quote }}
+{{- if not $declared }}
+- name: RASA_PRO_URL
+  value: {{ printf "http://%s:%v" (include "studio.rasaPro.fullname" .) .Values.rasaPro.service.port | quote }}
 {{- end }}
 {{- end }}
 {{- end -}}
 
 
 {{/*
-"true" when the app container gets a non-empty value for name (MS_API_URL or
-COPILOT_API_URL), from app.env or from the bundled Rasa Pro. Studio turns the
-matching browser feature on by the same rule.
-Context: dict with root and name.
+"true" when the app container gets a non-empty Rasa Pro URL, by Studio's own
+rule: RASA_PRO_URL, else MS_API_URL or COPILOT_API_URL, else the bundled Rasa Pro.
+Context is the root.
 */}}
-{{- define "studio.app.urlEnabled" -}}
-{{- $enabled := .root.Values.rasaPro.enabled -}}
-{{- range (.root.Values.app.env | default list) -}}
-{{- if eq .name $.name -}}
-{{- $enabled = not (empty (or .value .valueFrom)) -}}
+{{- define "studio.app.rasaProEnabled" -}}
+{{- $set := dict -}}
+{{- range (.Values.app.env | default list) -}}
+{{- $_ := set $set .name (not (empty (or .value .valueFrom))) -}}
 {{- end -}}
+{{- $enabled := .Values.rasaPro.enabled -}}
+{{- if hasKey $set "RASA_PRO_URL" -}}
+{{- $enabled = get $set "RASA_PRO_URL" -}}
+{{- else if or (hasKey $set "MS_API_URL") (hasKey $set "COPILOT_API_URL") -}}
+{{- $enabled = or (get $set "MS_API_URL" | default false) (get $set "COPILOT_API_URL" | default false) -}}
 {{- end -}}
 {{- $enabled | toString -}}
 {{- end -}}

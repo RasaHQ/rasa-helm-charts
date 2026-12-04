@@ -210,8 +210,8 @@ app:
   # in native Kubernetes EnvVar format (name + value or valueFrom).
   # NOTE: a user-supplied list REPLACES this default list wholesale (Helm does not
   # merge lists) — copy the default entries you want to keep.
-  # NOTE: With rasaPro.enabled the chart sets MS_API_URL and COPILOT_API_URL. For an
-  # external Rasa Pro, set them here.
+  # NOTE: With rasaPro.enabled the chart sets RASA_PRO_URL. For an external Rasa Pro,
+  # set RASA_PRO_URL here, to its root URL without a path.
   # NOTE: Do not set STUDIO_ENCRYPTION_KEY or STUDIO_EVENTS_CLIENT_SECRET here: the
   # render fails. Use app.encryptionKey and app.previewEventsSecret.
   # Example:
@@ -607,7 +607,8 @@ app:
     # pod. Plain scalar map (KEY: "value") — these are NOT container environment
     # variables and cannot reference secrets (ConfigMap only).
     # Used for feature flags (FEATURE_FLAG_*), MS_API_URL (window.MS_API_URL),
-    # COPILOT_API_URL (window.COPILOT_API_URL, the builder URL),
+    # COPILOT_API_URL (window.COPILOT_API_URL, the builder URL), RASA_PRO_ENABLED
+    # (overrides the flag that turns on the Rasa Pro features),
     # CURRENT_VERSION_NUMBER, etc.
     config: {}
 

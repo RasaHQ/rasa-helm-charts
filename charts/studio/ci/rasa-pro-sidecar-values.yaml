@@ -1,9 +1,13 @@
 # Exercises rasaPro.initContainers / extraContainers / extraVolumes / extraVolumeMounts
 # with restricted-PSS-compliant containers. ct lint lints each ci/*-values.yaml
-# standalone, so the database host and the ingress host are repeated here.
+# standalone, so the database host and the ingress hosts are repeated here.
 config:
   database:
     host: "postgres.example.com"
+
+app:
+  ingress:
+    hostName: "studio.example.com"
 
 rasaPro:
   ingress:

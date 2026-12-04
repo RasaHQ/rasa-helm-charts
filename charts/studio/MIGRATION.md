@@ -182,17 +182,18 @@ values always render as quoted strings.
 # Before
 webClient:
   environmentVariables:
-    MS_API_URL: "https://studio.example.com"
+    FEATURE_FLAG_EXAMPLE: "true"
 
 # After
 app:
   webClient:
     config:
-      MS_API_URL: "https://studio.example.com"
+      FEATURE_FLAG_EXAMPLE: "true"
 ```
 
-Setting `MS_API_URL` on `app.env` has no effect on `window.MS_API_URL` — only
-`app.webClient.config.MS_API_URL` does.
+Studio no longer reads `MS_API_URL` or `COPILOT_API_URL`, in `app.env` or in
+`app.webClient.config`. Set `RASA_PRO_URL` in `app.env` instead. See the table
+in the next section.
 
 ### Rasa Pro runs the combined builder service
 
@@ -210,9 +211,10 @@ What to check in your values:
 | if you set | then |
 |---|---|
 | `rasaPro.image.tag` | Use a Rasa Pro build that contains `rasa.combined_builder_service`, and the full image, not the lite one. An older image fails at start with `No module named rasa.combined_builder_service`. |
-| `rasaPro.ingress.hostName` (every split-host install) | Set the host only. The paths are fixed to `/modelservice` and `/builderservice` and the chart builds the browser URLs from them. There is no way to add a catch-all `/` path, which is deliberate: the service also serves `/webhooks/...`, `/inspector.io` and `/swagger...` at the root with no login check. |
+| `rasaPro.ingress.hostName` (every split-host install) | Set the host only. The paths are fixed to `/modelservice` and `/builderservice`. There is no way to add a catch-all `/` path, which is deliberate: the service also serves `/webhooks/...`, `/inspector.io` and `/swagger...` at the root with no login check. |
 | `rasaPro.persistence` | Turn it on if you use Copilot. The old subchart default mounted no volume. 3.0.0 mounts an `emptyDir` at `/app/working-data` (cap it with `rasaPro.persistence.emptyDir.sizeLimit`). It survives container restarts but not pod replacement, so the builder's agents and Copilot history are lost on `helm upgrade`. |
-| `app.webClient.config.COPILOT_API_URL` | Rendered as `window.COPILOT_API_URL`. Unset, it is derived from the ingress host plus `/builderservice`. |
+| `app.webClient.config.MS_API_URL` or `COPILOT_API_URL` | Remove them. The chart no longer renders them, and Studio no longer reads them. The browser calls Rasa Pro through Studio. |
+| `MS_API_URL` or `COPILOT_API_URL` in `app.env` | Replace both with one `RASA_PRO_URL`, the Rasa Pro root URL without a path. Studio no longer reads the old names. |
 
 Expect the pod to need about 2 GB of memory at rest, before any training.
 
@@ -222,8 +224,8 @@ The `&dns_hostname` YAML anchor and `config.ingressHost` are removed, and a
 value left there is silently ignored — move it before upgrading.
 
 - **Single host:** set `global.ingressHost` once. The app ingress, the Rasa Pro
-  model-service ingress, and every derived URL (`window.MS_API_URL`,
-  `window.COPILOT_API_URL`, `RASA_MODEL_SERVER_BASE_URL`, `WEB_CLIENT_URL`, `CORS_ORIGINS`) follow it.
+  model-service ingress, and every derived URL (`RASA_MODEL_SERVER_BASE_URL`,
+  `WEB_CLIENT_URL`, `CORS_ORIGINS`) follow it.
 - **Split host:** leave `global.ingressHost` **unset** and set
   `app.ingress.hostName` and `rasaPro.ingress.hostName`.
 
@@ -246,8 +248,10 @@ had to set the same values twice.
 | change | what to do |
 |---|---|
 | Event ingestion topology is explicit | Pick one `eventIngestion.mode`: `disabled` (default, no consumer; Mantle agents send events over HTTP), `colocated` (consumers on the app pod), or `separate` (a sibling `{release}-app-ingestion` Deployment). A Kafka install must set `colocated` or `separate`, or Studio stops reading the topic without any error. In `separate` the app pod gets `ENABLE_EVENT_INGESTION=false` and no `KAFKA_*` variables at all, so the two can never double-consume. |
-| `rasaPro.env` appends, and cannot re-declare the credentials | The old `rasa.overrideEnv` replaced the chart's list wholesale. `rasaPro.env` is appended after `RASA_LICENSE` and `OPENAI_API_KEY`, which the chart sets from `rasaPro.license` and `rasaPro.openaiApiKey`. Declaring either name in `rasaPro.env` fails the render, naming the variable. |
+| `rasaPro.env` appends, and cannot re-declare the credentials | The old `rasa.overrideEnv` replaced the chart's list wholesale. `rasaPro.env` is appended after `RASA_LICENSE` and `OPENAI_API_KEY`, which the chart sets from `rasaPro.license` and `rasaPro.openaiApiKey`. Declaring either name in `rasaPro.env` fails the render, naming the variable. `STUDIO_EVENTS_CLIENT_SECRET` fails the same way: set it with `app.previewEventsSecret`. |
+| `studio-secrets` needs two new keys | Add `STUDIO_ENCRYPTION_KEY` (32 random bytes, base64url, no padding) and `STUDIO_EVENTS_CLIENT_SECRET` (`rsc_` plus random characters) before the upgrade, or the app and Rasa Pro pods do not start. The README, "Create the `studio-secrets` Secret", has the commands. Never change `STUDIO_ENCRYPTION_KEY` after the first start. To read them from another Secret, set `app.encryptionKey` and `app.previewEventsSecret`. Remove any `app.env` entry for either name: the render fails when `app.env` declares one. |
 | `config.database.host` must be a real host | There is no default. The schema rejects an unset or empty value at install time with `at '/config/database': missing property 'host'`. |
+| The Studio app needs a host | Set `global.ingressHost` or `app.ingress.hostName`, also when `app.ingress.enabled` is false. Better Auth, the Rasa Pro token issuer and the browser URLs are built from it, so the render fails without one. Before, the chart rendered `http://` and relative browser URLs. |
 | `Chart.yaml` declares `appVersion`, which drives the image tag | `tag` is empty by default and follows `appVersion`, so **a chart upgrade moves the image**. Set an exact tag to pin. |
 | Restricted Pod Security Standard by default | `seccompProfile: RuntimeDefault` is on for the app and ingestion containers, so existing installs inherit it. The chart installs into a namespace labelled `pod-security.kubernetes.io/enforce=restricted` unmodified. |
 | `automountServiceAccountToken: false` on all four pod specs | App, migration Job, separate ingestion and the test hook lose the API token. No Studio component calls the Kubernetes API; set `app.automountServiceAccountToken: true` (or the `app.migration.*` / `eventIngestion.*` equivalent) for a sidecar that does. |
@@ -334,7 +338,7 @@ contains `studio`), so Helm removes the old ones itself.
 >   binding to the new name, or keep the old one with
 >   `rasaPro.serviceAccount.name: rasapro`.
 > - **Anything addressing the old Service.** A hardcoded `http://rasapro` (an
->   `app.env` `MS_API_URL`, another workload) no longer resolves. Point it at
+>   `app.env` `RASA_PRO_URL`, another workload) no longer resolves. Point it at
 >   `<fullname>-rasa-pro`, or use the public ingress host.
 >
 > `<fullname>` is `<release>-studio`, or just `<release>` when the release name
@@ -355,29 +359,12 @@ LLM providers and licence checks. The chart adds
 `<fullname>-rasa-pro-kubelet-access` and `<fullname>-rasa-pro-allow-ingress`
 policies for probes and ingress on port 8000.
 
-**Keeping 443 is not enough with `denyAll`.** Rasa Pro calls the Studio app
-(`STUDIO_AUTH_URL`, app pod port `app.service.targetPort`, 4000 by default) and
-`denyAll` blocks that in both directions. Until a dedicated policy lands
-(follow-up #445), add:
-
-```yaml
-networkPolicy:
-  egressPorts:
-    - { port: 443, protocol: TCP }
-    - { port: 4000, protocol: TCP }      # app.service.targetPort
-  allowIngressFrom:
-    # ...your existing ingress controller peer, plus:
-    - podSelector:
-        matchLabels:
-          app.kubernetes.io/name: studio                # studio.name
-          app.kubernetes.io/instance: <release-name>
-          app.kubernetes.io/component: rasa-pro
-```
-
-The first adds the app port to the egress allow list (it applies to Rasa Pro
-pods because they share Studio's selector labels). The second lets Rasa Pro pods
-reach the app on the same port. The peer also lands in the Rasa Pro port 8000
-ingress rule, which is harmless.
+**The app and Rasa Pro reach each other.** The app forwards browser calls to
+Rasa Pro on port 8000, and Rasa Pro calls the app back on `STUDIO_AUTH_URL`
+(`app.service.targetPort`, 4000 by default). With `networkPolicy.enabled`, the
+`<fullname>-app-allow-rasa-pro` and `<fullname>-rasa-pro-allow-app` policies
+allow both directions. If you added port 4000 to `networkPolicy.egressPorts` or
+a Rasa Pro peer to `networkPolicy.allowIngressFrom` for this, you can remove them.
 
 > **You are not affected by the Rasa Pro licence Secret rename.** The standalone
 > chart renamed `rasaProLicense` to `rasa.license` with upper-snake-case Secret

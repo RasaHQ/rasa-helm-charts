@@ -158,3 +158,42 @@ Context is a dict: `aiTagging` is the `app.aiTagging` map, `env` is the
   value: {{ .aiTagging.proUrl | quote }}
 {{- end }}
 {{- end -}}
+
+
+{{/*
+RASA_PRO_URL of the bundled Rasa Pro on the Studio App. Skipped when app.env
+declares RASA_PRO_URL.
+Context is the root.
+*/}}
+{{- define "studio.app.rasaPro.env" -}}
+{{- if .Values.rasaPro.enabled }}
+{{- $declared := false }}
+{{- range (.Values.app.env | default list) }}
+{{- if eq .name "RASA_PRO_URL" }}
+{{- $declared = true }}
+{{- end }}
+{{- end }}
+{{- if not $declared }}
+- name: RASA_PRO_URL
+  value: {{ printf "http://%s:%v" (include "studio.rasaPro.fullname" .) .Values.rasaPro.service.port | quote }}
+{{- end }}
+{{- end }}
+{{- end -}}
+
+
+{{/*
+"true" when the app container gets a non-empty Rasa Pro URL, by Studio's own
+rule: RASA_PRO_URL, else the bundled Rasa Pro.
+Context is the root.
+*/}}
+{{- define "studio.app.rasaProEnabled" -}}
+{{- $set := dict -}}
+{{- range (.Values.app.env | default list) -}}
+{{- $_ := set $set .name (not (empty (or .value .valueFrom))) -}}
+{{- end -}}
+{{- $enabled := .Values.rasaPro.enabled -}}
+{{- if hasKey $set "RASA_PRO_URL" -}}
+{{- $enabled = get $set "RASA_PRO_URL" -}}
+{{- end -}}
+{{- $enabled | toString -}}
+{{- end -}}

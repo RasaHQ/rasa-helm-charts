@@ -350,14 +350,14 @@ annotations:
 {{- end }}
 
 {{/*
-Chart-owned Rasa Pro variables and the rasaPro value that sets each. The single
-list behind both studio.rasaPro.env and studio.rasaPro.validate.
+Chart-owned Rasa Pro variables and the value that sets each. The single list
+behind both studio.rasaPro.env and studio.rasaPro.validate.
 */}}
 {{- define "studio.rasaPro.ownedEnv" -}}
-- name: RASA_LICENSE
-  values: license
-- name: OPENAI_API_KEY
-  values: openaiApiKey
+{{- toYaml (list
+  (dict "name" "RASA_LICENSE" "path" "rasaPro.license" "value" .Values.rasaPro.license)
+  (dict "name" "OPENAI_API_KEY" "path" "rasaPro.openaiApiKey" "value" .Values.rasaPro.openaiApiKey)
+  (dict "name" "STUDIO_EVENTS_CLIENT_SECRET" "path" "app.previewEventsSecret" "value" .Values.app.previewEventsSecret)) -}}
 {{- end -}}
 
 {{/*
@@ -371,6 +371,8 @@ each: a user entry with the same name replaces the chart's.
   value: {{ include "studio.webClientUrl" . | quote }}
 - name: STUDIO_AUTH_URL
   value: {{ printf "http://%s-app:%v" (include "studio.fullname" .) .Values.app.service.port | quote }}
+- name: STUDIO_TOKEN_ISSUER
+  value: {{ printf "%s/api/auth" (include "studio.webClientUrl" .) | quote }}
 {{- end -}}
 
 {{/*
@@ -379,12 +381,11 @@ override, then rasaPro.env.
 */}}
 {{- define "studio.rasaPro.env" -}}
 {{- range (include "studio.rasaPro.ownedEnv" . | fromYamlArray) }}
-{{- $ref := index $.Values.rasaPro .values }}
 - name: {{ .name }}
   valueFrom:
     secretKeyRef:
-      name: {{ $ref.secretName | quote }}
-      key: {{ $ref.secretKey | quote }}
+      name: {{ .value.secretName | quote }}
+      key: {{ .value.secretKey | quote }}
 {{- end }}
 {{- $userNames := list }}
 {{- range (.Values.rasaPro.env | default list) }}
@@ -427,9 +428,24 @@ server-side apply and are ambiguous).
 {{- $name := .name -}}
 {{- range $owned -}}
 {{- if eq .name $name -}}
-{{- fail (printf "rasaPro.env declares %s, which the chart sets itself. Set it with rasaPro.%s instead" $name .values) -}}
+{{- fail (printf "rasaPro.env declares %s, which the chart sets itself. Set it with %s instead" $name .path) -}}
 {{- end -}}
 {{- end -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+
+{{/*
+app.env must not re-declare a secret the chart sets on the app: a duplicate
+name breaks server-side apply, and the app and Rasa Pro could read different
+STUDIO_EVENTS_CLIENT_SECRET values.
+*/}}
+{{- define "studio.app.validate" -}}
+{{- $owned := dict "STUDIO_ENCRYPTION_KEY" "app.encryptionKey" "STUDIO_EVENTS_CLIENT_SECRET" "app.previewEventsSecret" -}}
+{{- range (.Values.app.env | default list) -}}
+{{- $name := toString .name -}}
+{{- with get $owned $name -}}
+{{- fail (printf "app.env declares %s, which the chart sets itself. Set it with %s instead" $name .) -}}
 {{- end -}}
 {{- end -}}
 {{- end -}}
@@ -527,8 +543,14 @@ Resolve the Studio App ingress host.
 
 
 {{/*
-Studio App external URL for CORS_ORIGINS.
+Studio App external URL: the base of WEB_CLIENT_URL, API_URL,
+BETTER_AUTH_BASE_URL, STUDIO_TOKEN_ISSUER and CORS_ORIGINS. Each of them
+breaks with an empty host, so the render fails instead.
 */}}
 {{- define "studio.webClientUrl" -}}
-{{- printf "%s://%s" .Values.config.connectionType (include "studio.appHost" .) -}}
+{{- $host := include "studio.appHost" . -}}
+{{- if not $host -}}
+{{- fail "Set global.ingressHost or app.ingress.hostName to the host that browsers use for Studio. Better Auth, the Rasa Pro token issuer and the web client URLs are built from it" -}}
+{{- end -}}
+{{- printf "%s://%s" .Values.config.connectionType $host -}}
 {{- end -}}

@@ -741,11 +741,11 @@ tries per batch including the first) and `AI_TAGGING_LIVE_MAX_WAIT_SECONDS`
 - `CORS_ORIGINS`
 - Rasa Pro's `STUDIO_TOKEN_ISSUER`
 
-Set it to `"https"` when clients reach these hosts over TLS, including when TLS ends at the ingress:
+The default is `"https"`, which is right whenever clients reach these hosts over TLS, including when TLS ends at the ingress or a load balancer and pods talk plain HTTP inside the cluster (the common setup). Set `"http"` only when nothing in front of Studio terminates TLS, for example on kind, a local cluster or an internal plain-HTTP install:
 
 ```yaml
 config:
-  connectionType: "https"  # default: "http"
+  connectionType: "http"  # default: "https"
 ```
 
 It does **not** affect in-cluster service-to-service calls — those use in-cluster `http://` service URLs (e.g. Rasa Pro → app at `STUDIO_AUTH_URL`).

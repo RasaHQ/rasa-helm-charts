@@ -175,7 +175,7 @@ def test_app_host_required():
 
 
 def test_issuer_and_auth_url_share_the_app_url():
-    for extra, scheme in (((), "http"), (('config.connectionType="https"',), "https")):
+    for extra, scheme in (((), "https"), (('config.connectionType="http"',), "http")):
         r, docs = render('global.ingressHost="studio.example.com"', *extra)
         assert r.returncode == 0, r.stderr
         assert env(app_deployment(docs))["BETTER_AUTH_BASE_URL"]["value"] == f"{scheme}://studio.example.com"
@@ -247,8 +247,8 @@ def test_public_urls():
                      'rasaPro.ingress.hostName="models.example.com"')
     assert r.returncode == 0, r.stderr
     e = env(rasa_deployment(docs))
-    assert e["RASA_MODEL_SERVER_BASE_URL"]["value"] == "http://models.example.com/modelservice"
-    assert e["CORS_ORIGINS"]["value"] == "http://studio.example.com"
+    assert e["RASA_MODEL_SERVER_BASE_URL"]["value"] == "https://models.example.com/modelservice"
+    assert e["CORS_ORIGINS"]["value"] == "https://studio.example.com"
 
 
 def test_ingress_paths():
@@ -473,6 +473,20 @@ def test_connection_type_changes_pod_env():
         assert r.returncode == 0, r.stderr
         return env(rasa_deployment(docs))["RASA_MODEL_SERVER_BASE_URL"]["value"]
     assert url('config.connectionType="http"') != url('config.connectionType="https"')
+
+
+def test_connection_type_defaults_to_https():
+    # Browser-facing URLs default to https; in-cluster STUDIO_AUTH_URL stays http.
+    for extra, scheme in (((), "https"), (('config.connectionType="http"',), "http")):
+        r, docs = render('app.ingress.hostName="studio.example.com"', *extra)
+        assert r.returncode == 0, r.stderr
+        app = env(find(docs, "Deployment", "r-studio-app"))
+        rasa = env(rasa_deployment(docs))
+        for name in ("WEB_CLIENT_URL", "API_URL", "BETTER_AUTH_BASE_URL"):
+            assert app[name]["value"].startswith(f"{scheme}://"), (name, app[name])
+        assert rasa["RASA_MODEL_SERVER_BASE_URL"]["value"].startswith(f"{scheme}://")
+        assert f'window.API_ENDPOINT = "{scheme}://' in web_client_config(docs)
+        assert rasa["STUDIO_AUTH_URL"]["value"].startswith("http://")
 
 
 def test_restricted_pss_defaults():

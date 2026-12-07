@@ -135,6 +135,14 @@ def test_user_env_collision_fails():
         assert var in r.stderr, r.stderr
 
 
+def test_app_env_collision_fails():
+    for var, path in (("STUDIO_ENCRYPTION_KEY", "app.encryptionKey"),
+                      ("STUDIO_EVENTS_CLIENT_SECRET", "app.previewEventsSecret")):
+        r, _ = render('app.env=[{"name":"%s","value":"x"}]' % var)
+        assert r.returncode != 0, f"{var} collision rendered"
+        assert var in r.stderr and path in r.stderr, r.stderr
+
+
 ADMIN = 'app.initialAdmin.email="admin@example.com"'
 
 
@@ -184,47 +192,60 @@ def test_app_reaches_bundled_rasa_pro():
     r, docs = render()
     assert r.returncode == 0, r.stderr
     port = find(docs, "Service", NAME)["spec"]["ports"][0]["port"]
-    assert env(app_deployment(docs))["MS_API_URL"]["value"] == f"http://{NAME}:{port}"
-    assert env(app_deployment(docs))["COPILOT_API_URL"]["value"] == f"http://{NAME}:{port}/builderservice"
+    assert env(app_deployment(docs))["RASA_PRO_URL"]["value"] == f"http://{NAME}:{port}"
+    assert not app_env_entries(docs, "MS_API_URL") and not app_env_entries(docs, "COPILOT_API_URL")
 
     r, docs = render("rasaPro.enabled=false")
     assert r.returncode == 0, r.stderr
-    assert not app_env_entries(docs, "MS_API_URL") and not app_env_entries(docs, "COPILOT_API_URL")
+    assert not app_env_entries(docs, "RASA_PRO_URL")
 
 
 def test_app_env_url_replaces_the_chart_url():
-    r, docs = render('app.env=[{"name":"MS_API_URL","value":"http://ext"}]')
+    r, docs = render('app.env=[{"name":"RASA_PRO_URL","value":"http://ext"}]')
     assert r.returncode == 0, r.stderr
-    assert app_env_entries(docs, "MS_API_URL") == [{"name": "MS_API_URL", "value": "http://ext"}]
-    assert len(app_env_entries(docs, "COPILOT_API_URL")) == 1
+    assert app_env_entries(docs, "RASA_PRO_URL") == [{"name": "RASA_PRO_URL", "value": "http://ext"}]
 
 
-def flags(docs):
+def test_old_url_names_do_not_replace_the_chart_url():
+    port = None
+    for name in ("MS_API_URL", "COPILOT_API_URL"):
+        r, docs = render(f'app.env=[{{"name":"{name}","value":"http://ext"}}]')
+        assert r.returncode == 0, r.stderr
+        port = port or find(docs, "Service", NAME)["spec"]["ports"][0]["port"]
+        assert env(app_deployment(docs))["RASA_PRO_URL"]["value"] == f"http://{NAME}:{port}", name
+
+
+def rasa_pro_flag(docs):
     cfg = web_client_config(docs)
-    return ('window.MODEL_SERVICE_ENABLED = "true"' in cfg, 'window.COPILOT_ENABLED = "true"' in cfg)
+    for old in ("MODEL_SERVICE_ENABLED", "COPILOT_ENABLED", "MS_API_URL", "COPILOT_API_URL"):
+        assert old not in cfg, cfg
+    assert cfg.count("window.RASA_PRO_ENABLED") == 1, cfg
+    return 'window.RASA_PRO_ENABLED = "true"' in cfg
 
 
-def test_web_client_flags_follow_the_app_urls():
+def test_web_client_flag_follows_the_app_url():
     cases = [
-        ((), (True, True)),
-        (("rasaPro.enabled=false",), (False, False)),
-        (("rasaPro.enabled=false", 'app.env=[{"name":"MS_API_URL","value":"http://ext"}]'), (True, False)),
-        (('app.env=[{"name":"COPILOT_API_URL","value":""}]',), (True, False)),
-        (("rasaPro.enabled=false", 'app.webClient.config={"COPILOT_ENABLED":"true"}'), (False, True)),
+        ((), True),
+        (("rasaPro.enabled=false",), False),
+        (("rasaPro.enabled=false", 'app.env=[{"name":"RASA_PRO_URL","value":"http://ext"}]'), True),
+        (("rasaPro.enabled=false", 'app.env=[{"name":"MS_API_URL","value":"http://ext"}]'), False),
+        (("rasaPro.enabled=false", 'app.env=[{"name":"COPILOT_API_URL","value":"http://ext/builderservice"}]'), False),
+        (('app.env=[{"name":"RASA_PRO_URL","value":""}]',), False),
+        (('app.env=[{"name":"MS_API_URL","value":""}]',), True),
+        (("rasaPro.enabled=false", 'app.env=[{"name":"RASA_PRO_URL","valueFrom":{"secretKeyRef":{"name":"s","key":"k"}}}]'), True),
+        (("rasaPro.enabled=false", 'app.webClient.config={"RASA_PRO_ENABLED":"true"}'), True),
+        (('app.webClient.config={"RASA_PRO_ENABLED":"false"}',), False),
     ]
     for values, expected in cases:
         r, docs = render(*values)
         assert r.returncode == 0, r.stderr
-        assert flags(docs) == expected, (values, web_client_config(docs))
+        assert rasa_pro_flag(docs) == expected, (values, web_client_config(docs))
 
 
 def test_public_urls():
     r, docs = render('app.ingress.hostName="studio.example.com"',
                      'rasaPro.ingress.hostName="models.example.com"')
     assert r.returncode == 0, r.stderr
-    cfg = web_client_config(docs)
-    assert 'window.MS_API_URL = "http://models.example.com";' in cfg, cfg
-    assert 'window.COPILOT_API_URL = "http://models.example.com/builderservice";' in cfg, cfg
     e = env(rasa_deployment(docs))
     assert e["RASA_MODEL_SERVER_BASE_URL"]["value"] == "http://models.example.com/modelservice"
     assert e["CORS_ORIGINS"]["value"] == "http://studio.example.com"
@@ -272,11 +293,11 @@ def test_replicas_two_fails():
 
 def test_disabled_renders_no_rasa_pro():
     r, docs = render('rasaPro.enabled=false',
-                     'app.env=[{"name":"MS_API_URL","value":"http://external-rasa:8000"}]')
+                     'app.env=[{"name":"RASA_PRO_URL","value":"http://external-rasa:8000"}]')
     assert r.returncode == 0, r.stderr
     assert not [d for d in docs if d["metadata"]["name"] == NAME], "Rasa Pro objects rendered"
     assert find(docs, "ConfigMap", "shared-environment") is None
-    assert 'window.COPILOT_API_URL = "";' in web_client_config(docs)
+    assert rasa_pro_flag(docs), web_client_config(docs)
 
 
 def test_stale_rasa_key_fails():
@@ -520,6 +541,47 @@ def test_netpol_without_rasa_pro_has_no_dangling_rules():
         assert 8000 not in policy_ports(d), d["metadata"]["name"]
         assert (d["spec"]["podSelector"].get("matchLabels") or {}).get(
             "app.kubernetes.io/component") != "rasa-pro", d["metadata"]["name"]
+
+
+APP = {**SELECTOR, "app.kubernetes.io/component": "studio-app"}
+
+
+def allows(docs, pod, direction, peer, port):
+    """True when a NetworkPolicy selecting pod admits traffic with peer on port."""
+    key = "from" if direction == "Ingress" else "to"
+    for d in docs:
+        if d["kind"] != "NetworkPolicy" or not selects(d, pod) or direction not in d["spec"]["policyTypes"]:
+            continue
+        for rule in d["spec"].get(direction.lower(), []):
+            ports = [p["port"] for p in rule.get("ports", [])]
+            peers = rule.get(key, [])
+            if ports and port not in ports:
+                continue
+            if not peers or any("namespaceSelector" not in p and "podSelector" in p and all(
+                    peer.get(k) == v for k, v in p["podSelector"].get("matchLabels", {}).items())
+                    for p in peers):
+                return True
+    return False
+
+
+def test_netpol_app_and_rasa_pro_reach_each_other():
+    for extra, app_port in (((), 4000), (("app.service.targetPort=5000",), 5000)):
+        r, docs = render(*netpol_set(*extra))
+        assert r.returncode == 0, r.stderr
+        assert allows(docs, APP, "Egress", SELECTOR, 8000), "app cannot reach rasa-pro:8000"
+        assert allows(docs, SELECTOR, "Ingress", APP, 8000), "rasa-pro does not admit the app on 8000"
+        assert allows(docs, SELECTOR, "Egress", APP, app_port), f"rasa-pro cannot reach app:{app_port}"
+        assert allows(docs, APP, "Ingress", SELECTOR, app_port), f"app does not admit rasa-pro on {app_port}"
+
+
+def test_netpol_app_rasa_pro_adds_no_ingress_isolation():
+    loose = dict(NETPOL, denyAll=False, nodeCIDR=[], allowIngressFrom=[])
+    r, docs = render("networkPolicy=" + json.dumps(loose))
+    assert r.returncode == 0, r.stderr
+    for d in docs:
+        if d["kind"] == "NetworkPolicy":
+            assert "Ingress" not in d["spec"]["policyTypes"], d["metadata"]["name"]
+    assert allows(docs, APP, "Egress", SELECTOR, 8000), "app cannot reach rasa-pro:8000"
 
 
 def test_netpol_ingress_off_drops_8000_from_allow_ingress():

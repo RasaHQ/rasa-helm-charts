@@ -6,32 +6,14 @@ metadata:
 data:
   windowVariables: |
     window.API_ENDPOINT = "{{ include "studio.webClientUrl" . }}/api";
-    {{- if hasKey (.Values.app.webClient.config | default dict) "MS_API_URL" }}
-    window.MS_API_URL = {{ .Values.app.webClient.config.MS_API_URL | quote }};
-    {{- else if and .Values.rasaPro.enabled (include "studio.rasaPro.host" .) }}
-    window.MS_API_URL = "{{ include "studio.rasaPro.publicUrl" . }}";
-    {{- else }}
-    window.MS_API_URL = "";
-    {{- end }}
-    {{- /* Where the builder is. The web client appends /api itself. */}}
-    {{- if hasKey (.Values.app.webClient.config | default dict) "COPILOT_API_URL" }}
-    window.COPILOT_API_URL = {{ .Values.app.webClient.config.COPILOT_API_URL | quote }};
-    {{- else if and .Values.rasaPro.enabled (include "studio.rasaPro.host" .) }}
-    window.COPILOT_API_URL = "{{ include "studio.rasaPro.publicUrl" . }}/builderservice";
-    {{- else }}
-    window.COPILOT_API_URL = "";
-    {{- end }}
     {{- if not (hasKey (.Values.app.webClient.config | default dict) "FEATURE_FLAG_AI_TAGGING") }}
     window.FEATURE_FLAG_AI_TAGGING = {{ .Values.app.aiTagging.enabled | toString | quote }};
     {{- end }}
-    {{- if not (hasKey (.Values.app.webClient.config | default dict) "MODEL_SERVICE_ENABLED") }}
-    window.MODEL_SERVICE_ENABLED = {{ include "studio.app.urlEnabled" (dict "root" . "name" "MS_API_URL") | quote }};
-    {{- end }}
-    {{- if not (hasKey (.Values.app.webClient.config | default dict) "COPILOT_ENABLED") }}
-    window.COPILOT_ENABLED = {{ include "studio.app.urlEnabled" (dict "root" . "name" "COPILOT_API_URL") | quote }};
+    {{- if not (hasKey (.Values.app.webClient.config | default dict) "RASA_PRO_ENABLED") }}
+    window.RASA_PRO_ENABLED = {{ include "studio.app.rasaProEnabled" . | quote }};
     {{- end }}
     {{- range $key, $value := .Values.app.webClient.config }}
-    {{- if or (hasPrefix "FEATURE_FLAG_" $key) (has $key (list "MODEL_SERVICE_ENABLED" "COPILOT_ENABLED")) }}
+    {{- if or (hasPrefix "FEATURE_FLAG_" $key) (eq $key "RASA_PRO_ENABLED") }}
     window.{{ $key }} = {{ $value | quote }};
     {{- end }}
     {{- end }}

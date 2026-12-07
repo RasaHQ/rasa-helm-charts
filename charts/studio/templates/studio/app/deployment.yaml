@@ -1,5 +1,6 @@
 {{- include "studio.eventIngestion.validate" . -}}
 {{- include "studio.requiredValues.validate" . -}}
+{{- include "studio.app.validate" . -}}
 {{- $mode := include "studio.eventIngestion.mode" . -}}
 apiVersion: apps/v1
 kind: Deployment

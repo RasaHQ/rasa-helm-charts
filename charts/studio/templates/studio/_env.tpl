@@ -134,28 +134,6 @@ Context is the `app.github` map, not the root.
 
 
 {{/*
-Studio App AI Tagging Environment Variables
-
-FEATURE_FLAG_AI_TAGGING is rendered so the flag is explicit in the pod spec.
-It is skipped when `app.env` also sets it, so the pod never gets a duplicate
-name and the `app.env` entry wins.
-App-only: the backend reads it; the browser flag comes from the configmap.
-Context is a dict: `aiTagging` is the `app.aiTagging` map, `env` is the
-`app.env` list.
-*/}}
-{{- define "studio.app.aiTagging.env" -}}
-{{- $names := list }}
-{{- range .env }}
-{{- $names = append $names .name }}
-{{- end }}
-{{- if not (has "FEATURE_FLAG_AI_TAGGING" $names) }}
-- name: FEATURE_FLAG_AI_TAGGING
-  value: {{ .aiTagging.enabled | toString | quote }}
-{{- end }}
-{{- end -}}
-
-
-{{/*
 RASA_PRO_URL of the bundled Rasa Pro on the Studio App. Skipped when app.env
 declares RASA_PRO_URL.
 Context is the root.

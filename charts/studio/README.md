@@ -719,22 +719,11 @@ app:
 
 ### AI tagging
 
-AI tagging is off by default. One switch, `app.aiTagging.enabled`, turns it on
-in the backend and in the browser. The backend tags conversations through the
-builder's LLM call, under the `RASA_PRO_URL` the chart sets from the bundled
-Rasa Pro, or that `app.env` sets for an external Rasa Pro. There is no separate
-endpoint to configure. Rasa Pro must be a release with the LLM call; an older
-one shows AI tagging as not supported.
-
-An `app.env` entry named `FEATURE_FLAG_AI_TAGGING` overrides the value for the
-backend.
-`app.webClient.config.FEATURE_FLAG_AI_TAGGING` overrides it for the browser only.
-
-```yaml
-app:
-  aiTagging:
-    enabled: true
-```
+AI tagging has no chart switch. It is available whenever the Studio App has a
+Rasa Pro URL (the bundled Rasa Pro, or `RASA_PRO_URL` in `app.env` for an
+external one) and that Rasa Pro serves the builder's LLM call. An older Rasa
+Pro shows AI tagging as not supported. Live tagging sends sessions to the LLM
+only for projects that have a live tag.
 
 The tuning settings have backend defaults and are not chart values. If you ever
 need them, set them through `app.env`: `AI_TAGGING_MAX_ATTEMPTS` (default `3`,
@@ -945,8 +934,6 @@ changes need work outside your values file.
 | Key | Type | Description | Default |
 |-----|------|-------------|---------|
 | app.affinity | object | Affinity rules for the app pods. This controls where the pods can be scheduled. Ref: https://kubernetes.io/docs/concepts/scheduling-eviction/assign-pod-node/#affinity-and-anti-affinity | `{}` |
-| app.aiTagging | object | AI tagging of conversations in Conversation Review. One switch turns it on in the backend and in the browser. | `{"enabled":false}` |
-| app.aiTagging.enabled | bool | Turns on AI tagging in Conversation Review, in the backend and the browser. | `false` |
 | app.annotations | object | Annotations to add to all Studio App resources. These annotations will be merged with deploymentAnnotations (deploymentAnnotations take precedence if keys conflict). Example:   custom.annotation/key: value Ref: https://kubernetes.io/docs/concepts/overview/working-with-objects/annotations/ | `{}` |
 | app.authSecret | object | Secret used by the app to sign sessions and tokens. Must be at least 32 characters long. Stored in a Kubernetes secret. Required. | `{"secretKey":"AUTH_SECRET","secretName":"studio-secrets"}` |
 | app.automountServiceAccountToken | bool | Whether the app pod is given a Kubernetes API token at /var/run/secrets/kubernetes.io/serviceaccount. Studio never calls the Kubernetes API, so the token is left out; set it to true if you add a sidecar that needs one. Ref: https://kubernetes.io/docs/tasks/configure-pod-container/configure-service-account/ | `false` |

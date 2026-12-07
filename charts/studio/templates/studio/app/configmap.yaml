@@ -6,9 +6,6 @@ metadata:
 data:
   windowVariables: |
     window.API_ENDPOINT = "{{ include "studio.webClientUrl" . }}/api";
-    {{- if not (hasKey (.Values.app.webClient.config | default dict) "FEATURE_FLAG_AI_TAGGING") }}
-    window.FEATURE_FLAG_AI_TAGGING = {{ .Values.app.aiTagging.enabled | toString | quote }};
-    {{- end }}
     {{- if not (hasKey (.Values.app.webClient.config | default dict) "RASA_PRO_ENABLED") }}
     window.RASA_PRO_ENABLED = {{ include "studio.app.rasaProEnabled" . | quote }};
     {{- end }}

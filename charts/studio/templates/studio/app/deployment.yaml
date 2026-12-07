@@ -100,7 +100,6 @@ spec:
             {{- with .Values.app.github }}
             {{- include "studio.app.github.env" . | nindent 12 }}
             {{- end }}
-            {{- include "studio.app.aiTagging.env" (dict "aiTagging" .Values.app.aiTagging "env" (.Values.app.env | default list)) | nindent 12 }}
             - name: BETTER_AUTH_BASE_URL
               value: {{ include "studio.webClientUrl" . | quote }}
             {{- include "studio.app.rasaPro.env" . | nindent 12 }}

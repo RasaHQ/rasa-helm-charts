@@ -721,9 +721,10 @@ app:
 
 AI tagging is off by default. One switch, `app.aiTagging.enabled`, turns it on
 in the backend and in the browser. The backend tags conversations through the
-builder's LLM call, at the `COPILOT_API_URL` the chart sets from the bundled
-Rasa Pro, or from `app.env` for an external Rasa Pro. There is no separate
-endpoint to configure.
+builder's LLM call, under the `RASA_PRO_URL` the chart sets from the bundled
+Rasa Pro, or that `app.env` sets for an external Rasa Pro. There is no separate
+endpoint to configure. Rasa Pro must be a release with the LLM call; an older
+one shows AI tagging as not supported.
 
 An `app.env` entry named `FEATURE_FLAG_AI_TAGGING` overrides the value for the
 backend.

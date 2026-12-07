@@ -2,7 +2,7 @@
 
 A Rasa Studio Helm chart for Kubernetes
 
-![Version: 3.0.0-rc.81](https://img.shields.io/badge/Version-3.0.0--rc.81-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square)
+![Version: 3.0.0-rc.82](https://img.shields.io/badge/Version-3.0.0--rc.82-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square)
 
 ## Architecture
 
@@ -70,7 +70,7 @@ You can install the chart from either the OCI registry or the GitHub Helm reposi
 To install the chart with the release name `my-release`:
 
 ```console
-$ helm install my-release oci://europe-west3-docker.pkg.dev/rasa-releases/helm-charts/studio --version 3.0.0-rc.81
+$ helm install my-release oci://europe-west3-docker.pkg.dev/rasa-releases/helm-charts/studio --version 3.0.0-rc.82
 ```
 
 ### Option 2: Install from GitHub Helm Repository
@@ -85,7 +85,7 @@ $ helm repo update
 Then install the chart:
 
 ```console
-$ helm install my-release rasa/studio --version 3.0.0-rc.81
+$ helm install my-release rasa/studio --version 3.0.0-rc.82
 ```
 
 ## Quick Start
@@ -137,13 +137,13 @@ You can pull the chart from either source:
 ### From OCI Registry:
 
 ```console
-$ helm pull oci://europe-west3-docker.pkg.dev/rasa-releases/helm-charts/studio --version 3.0.0-rc.81
+$ helm pull oci://europe-west3-docker.pkg.dev/rasa-releases/helm-charts/studio --version 3.0.0-rc.82
 ```
 
 ### From GitHub Helm Repository:
 
 ```console
-$ helm pull rasa/studio --version 3.0.0-rc.81
+$ helm pull rasa/studio --version 3.0.0-rc.82
 ```
 
 ## General Configuration
@@ -719,20 +719,11 @@ app:
 
 ### AI tagging
 
-AI tagging is off by default. One switch, `app.aiTagging.enabled`, turns it on
-in the backend and in the browser. Set `app.aiTagging.proUrl` to the Rasa Pro
-tagging endpoint. When it is empty, AI tagging is not configured.
-
-An `app.env` entry with the same name (`FEATURE_FLAG_AI_TAGGING` or
-`AI_TAGGING_PRO_URL`) overrides the value for the backend.
-`app.webClient.config.FEATURE_FLAG_AI_TAGGING` overrides it for the browser only.
-
-```yaml
-app:
-  aiTagging:
-    enabled: true
-    proUrl: "https://rasa-pro.example.com"
-```
+AI tagging has no chart switch. It is available whenever the Studio App has a
+Rasa Pro URL (the bundled Rasa Pro, or `RASA_PRO_URL` in `app.env` for an
+external one) and that Rasa Pro serves the builder's LLM call. An older Rasa
+Pro shows AI tagging as not supported. Live tagging sends sessions to the LLM
+only for projects that have a live tag.
 
 The tuning settings have backend defaults and are not chart values. If you ever
 need them, set them through `app.env`: `AI_TAGGING_MAX_ATTEMPTS` (default `3`,
@@ -943,9 +934,6 @@ changes need work outside your values file.
 | Key | Type | Description | Default |
 |-----|------|-------------|---------|
 | app.affinity | object | Affinity rules for the app pods. This controls where the pods can be scheduled. Ref: https://kubernetes.io/docs/concepts/scheduling-eviction/assign-pod-node/#affinity-and-anti-affinity | `{}` |
-| app.aiTagging | object | AI tagging of conversations in Conversation Review. One switch turns it on in the backend and in the browser. | `{"enabled":false,"proUrl":""}` |
-| app.aiTagging.enabled | bool | Turns on AI tagging in Conversation Review, in the backend and the browser. | `false` |
-| app.aiTagging.proUrl | string | Rasa Pro tagging endpoint. Empty means AI tagging is not configured. | `""` |
 | app.annotations | object | Annotations to add to all Studio App resources. These annotations will be merged with deploymentAnnotations (deploymentAnnotations take precedence if keys conflict). Example:   custom.annotation/key: value Ref: https://kubernetes.io/docs/concepts/overview/working-with-objects/annotations/ | `{}` |
 | app.authSecret | object | Secret used by the app to sign sessions and tokens. Must be at least 32 characters long. Stored in a Kubernetes secret. Required. | `{"secretKey":"AUTH_SECRET","secretName":"studio-secrets"}` |
 | app.automountServiceAccountToken | bool | Whether the app pod is given a Kubernetes API token at /var/run/secrets/kubernetes.io/serviceaccount. Studio never calls the Kubernetes API, so the token is left out; set it to true if you add a sidecar that needs one. Ref: https://kubernetes.io/docs/tasks/configure-pod-container/configure-service-account/ | `false` |

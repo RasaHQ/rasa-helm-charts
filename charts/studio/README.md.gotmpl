@@ -720,20 +720,11 @@ app:
 
 ### AI tagging
 
-AI tagging is off by default. One switch, `app.aiTagging.enabled`, turns it on
-in the backend and in the browser. Set `app.aiTagging.proUrl` to the Rasa Pro
-tagging endpoint. When it is empty, AI tagging is not configured.
-
-An `app.env` entry with the same name (`FEATURE_FLAG_AI_TAGGING` or
-`AI_TAGGING_PRO_URL`) overrides the value for the backend.
-`app.webClient.config.FEATURE_FLAG_AI_TAGGING` overrides it for the browser only.
-
-```yaml
-app:
-  aiTagging:
-    enabled: true
-    proUrl: "https://rasa-pro.example.com"
-```
+AI tagging has no chart switch. It is available whenever the Studio App has a
+Rasa Pro URL (the bundled Rasa Pro, or `RASA_PRO_URL` in `app.env` for an
+external one) and that Rasa Pro serves the builder's LLM call. An older Rasa
+Pro shows AI tagging as not supported. Live tagging sends sessions to the LLM
+only for projects that have a live tag.
 
 The tuning settings have backend defaults and are not chart values. If you ever
 need them, set them through `app.env`: `AI_TAGGING_MAX_ATTEMPTS` (default `3`,

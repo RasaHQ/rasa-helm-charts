@@ -1,5 +1,6 @@
 {{- include "studio.eventIngestion.validate" . -}}
 {{- include "studio.requiredValues.validate" . -}}
+{{- include "studio.app.validate" . -}}
 {{- $mode := include "studio.eventIngestion.mode" . -}}
 apiVersion: apps/v1
 kind: Deployment
@@ -75,14 +76,24 @@ spec:
           env:
             {{- include "studio.database.env" . | nindent 12 }}
             - name: WEB_CLIENT_URL
-              value: "{{ .Values.config.connectionType }}://{{ include "studio.appHost" . }}"
+              value: {{ include "studio.webClientUrl" . | quote }}
             - name: API_URL
-              value: "{{ .Values.config.connectionType }}://{{ include "studio.appHost" . }}/api"
+              value: {{ printf "%s/api" (include "studio.webClientUrl" .) | quote }}
             - name: AUTH_SECRET
               valueFrom:
                 secretKeyRef:
                   name: {{ .Values.app.authSecret.secretName | quote }}
                   key: {{ .Values.app.authSecret.secretKey | quote }}
+            - name: STUDIO_ENCRYPTION_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.app.encryptionKey.secretName | quote }}
+                  key: {{ .Values.app.encryptionKey.secretKey | quote }}
+            - name: STUDIO_EVENTS_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.app.previewEventsSecret.secretName | quote }}
+                  key: {{ .Values.app.previewEventsSecret.secretKey | quote }}
             {{- if .Values.app.initialAdmin.email }}
             {{- include "studio.app.initialAdmin.env" .Values.app.initialAdmin | nindent 12 }}
             {{- end }}
@@ -91,7 +102,8 @@ spec:
             {{- end }}
             {{- include "studio.app.aiTagging.env" (dict "aiTagging" .Values.app.aiTagging "env" (.Values.app.env | default list)) | nindent 12 }}
             - name: BETTER_AUTH_BASE_URL
-              value: "{{ .Values.config.connectionType }}://{{ include "studio.appHost" . }}"
+              value: {{ include "studio.webClientUrl" . | quote }}
+            {{- include "studio.app.rasaPro.env" . | nindent 12 }}
             - name: STUDIO_ROLE
               value: "app"
             - name: ENABLE_EVENT_INGESTION

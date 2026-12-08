@@ -2,7 +2,7 @@
 
 A Rasa Pro Helm chart for Kubernetes
 
-![Version: 3.0.0-rc.29](https://img.shields.io/badge/Version-3.0.0--rc.29-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: 3.23.0](https://img.shields.io/badge/AppVersion-3.23.0-informational?style=flat-square)
+![Version: 3.0.0-rc.30](https://img.shields.io/badge/Version-3.0.0--rc.30-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: 3.23.0](https://img.shields.io/badge/AppVersion-3.23.0-informational?style=flat-square)
 
 ## Prerequisites
 
@@ -82,7 +82,7 @@ You can install the chart from either the OCI registry or the GitHub Helm reposi
 To install the chart with the release name `my-release`:
 
 ```console
-helm install my-release oci://europe-west3-docker.pkg.dev/rasa-releases/helm-charts/rasa --version 3.0.0-rc.29
+helm install my-release oci://europe-west3-docker.pkg.dev/rasa-releases/helm-charts/rasa --version 3.0.0-rc.30
 ```
 
 ### Option 2: Install from GitHub Helm Repository
@@ -97,7 +97,7 @@ helm repo update
 Then install the chart:
 
 ```console
-helm install my-release rasa/rasa --version 3.0.0-rc.29
+helm install my-release rasa/rasa --version 3.0.0-rc.30
 ```
 
 ## Upgrading the Chart
@@ -424,7 +424,7 @@ See the [integrations.yml reference](https://mantle.rasa.com/reference/integrati
 
 ```console
 helm install my-release oci://europe-west3-docker.pkg.dev/rasa-releases/helm-charts/rasa \
-  --version 3.0.0-rc.29 \
+  --version 3.0.0-rc.30 \
   --set-file rasa.integrationsRaw=./integrations.yml
 ```
 
@@ -435,7 +435,7 @@ spec:
   sources:
     - repoURL: https://github.com/RasaHQ/rasa-helm-charts
       chart: rasa
-      targetRevision: 3.0.0-rc.29
+      targetRevision: 3.0.0-rc.30
       helm:
         fileParameters:
           - name: rasa.integrationsRaw
@@ -631,7 +631,7 @@ ingress:
 
 Keep the two in sync. If `global.ingressHost` changes and `rasa.ingress.tls[*].hosts` is left behind, the chart still renders and applies without complaint: the ingress serves the new host while the TLS section claims the old one, so the controller finds no certificate matching the host it serves and falls back to its default. The symptom is a browser certificate warning rather than a Helm error, which makes it easy to miss.
 
-Because Helm propagates `global` down the dependency tree after user overrides are merged, a parent chart that bundles this one can set these under its own `global` block and have them reach this chart. That is how Rasa Studio drives the host of the model-service ingress.
+Because Helm propagates `global` down the dependency tree after user overrides are merged, a parent chart that bundles this one can set these under its own `global` block and have them reach this chart.
 
 ### Resources and Autoscaling
 
@@ -708,7 +708,7 @@ topologySpreadConstraints:
         rasa.com/spread-group: rasa-stack
 ```
 
-A shared `podLabels` key is preferable to selecting on `app.kubernetes.io/instance` for this. The selector cannot be templated, so the release name would have to be spelled out, and when this chart is deployed as a Rasa Studio subchart the Studio components share the same `app.kubernetes.io/instance` value and would be drawn into the same spread group.
+A shared `podLabels` key is preferable to selecting on `app.kubernetes.io/instance` for this. The selector cannot be templated, so the release name would have to be spelled out, and when this chart is a subchart of another chart, that chart's pods share the same `app.kubernetes.io/instance` value and would be drawn into the same spread group.
 
 `matchExpressions` is also available, which is the shorter route to pooling a named subset without introducing a new label:
 

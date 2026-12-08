@@ -319,7 +319,7 @@ autoscaling:
   targetCPUUtilizationPercentage: 80
   # targetMemoryUtilizationPercentage: 80
 
-# rasa.persistence creates a PVC for model storage. Only supported when running Rasa Pro as a model service for Studio.
+# persistence creates a PVC for model data, mounted at /app/working-data.
 # Note: the PVC name is scoped to the namespace, so only one release per namespace can use persistence at a time.
 # A PV is also created when hostPath.enabled is true (for development/single-node use only).
 # -- PersistentVolumeClaim for model data at /app/working-data.

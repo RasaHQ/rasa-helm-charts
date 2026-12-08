@@ -238,13 +238,13 @@ Either way, keep credentials out of the file as `${VAR}` placeholders and inject
 
 **mountModelsVolume:**
 
-By default, the chart mounts a models volume to the Rasa deployment at `/app/models`. If you prefer to mount models from a different source or bake them into the image, you can disable this behavior:
+By default, the chart mounts a models volume to the Rasa deployment at `/app/builds`. If you prefer to mount models from a different source or bake them into the image, you can disable this behavior:
 
 ```yaml
 mountModelsVolume: false
 ```
 
-When disabled, it is expected that the models are mounted to the `/app/models` directory or baked into the image.
+When disabled, it is expected that the models are mounted to the `/app/builds` directory or baked into the image.
 
 ### Configuring API Authentication
 
@@ -565,7 +565,7 @@ envFrom:
 
 ### Loading Initial Models
 
-Use `initContainers` to download a model before the Rasa server starts. The init container shares the `/app/models` volume with the main container:
+Use `initContainers` to download a model before the Rasa server starts. The init container shares the `/app/builds` volume with the main container:
 
 ```yaml
 initContainers:
@@ -573,9 +573,9 @@ initContainers:
     image: alpine
     command: ["/bin/sh", "-c"]
     args:
-      - wget https://my-model-server.example.com/models/model.tar.gz -O /app/models/model.tar.gz
+      - wget https://my-model-server.example.com/models/model.tar.gz -O /app/builds/model.tar.gz
     volumeMounts:
-      - mountPath: /app/models
+      - mountPath: /app/builds
         name: models
 ```
 
@@ -630,7 +630,7 @@ ingress:
 
 Keep the two in sync. If `global.ingressHost` changes and `rasa.ingress.tls[*].hosts` is left behind, the chart still renders and applies without complaint: the ingress serves the new host while the TLS section claims the old one, so the controller finds no certificate matching the host it serves and falls back to its default. The symptom is a browser certificate warning rather than a Helm error, which makes it easy to miss.
 
-Because Helm propagates `global` down the dependency tree after user overrides are merged, a parent chart that bundles this one can set these under its own `global` block and have them reach this chart. That is how Rasa Studio drives the host of the model-service ingress.
+Because Helm propagates `global` down the dependency tree after user overrides are merged, a parent chart that bundles this one can set these under its own `global` block and have them reach this chart.
 
 ### Resources and Autoscaling
 
@@ -707,7 +707,7 @@ topologySpreadConstraints:
         rasa.com/spread-group: rasa-stack
 ```
 
-A shared `podLabels` key is preferable to selecting on `app.kubernetes.io/instance` for this. The selector cannot be templated, so the release name would have to be spelled out, and when this chart is deployed as a Rasa Studio subchart the Studio components share the same `app.kubernetes.io/instance` value and would be drawn into the same spread group.
+A shared `podLabels` key is preferable to selecting on `app.kubernetes.io/instance` for this. The selector cannot be templated, so the release name would have to be spelled out, and when this chart is a subchart of another chart, that chart's pods share the same `app.kubernetes.io/instance` value and would be drawn into the same spread group.
 
 `matchExpressions` is also available, which is the shorter route to pooling a named subset without introducing a new label:
 

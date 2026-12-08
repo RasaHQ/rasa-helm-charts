@@ -91,7 +91,7 @@ strategy: {}
 #     maxSurge: 1
 #     maxUnavailable: 0
 
-# -- Mount an emptyDir for models at /app/models.
+# -- Mount an emptyDir for models at /app/builds.
 mountModelsVolume: true
 # -- Replaces the generated container arguments. Unset builds them from rasa.port, rasa.cors, rasa.enableApi, rasa.debugMode. [] means no arguments.
 args:
@@ -124,9 +124,9 @@ initContainers: []
   #   image: "alpine"
   #   command: ["/bin/sh", "-c"]
   #   args:
-  #     - cd /app/models/ && wget <PATH_TO_INITIAL_MODEL> -O model.tar.gz
+  #     - cd /app/builds/ && wget <PATH_TO_INITIAL_MODEL> -O model.tar.gz
   #   volumeMounts:
-  #     - mountPath: /app/models
+  #     - mountPath: /app/builds
   #       name: models
 
 # -- Sidecar containers.
@@ -319,7 +319,7 @@ autoscaling:
   targetCPUUtilizationPercentage: 80
   # targetMemoryUtilizationPercentage: 80
 
-# rasa.persistence creates a PVC for model storage. Only supported when running Rasa Pro as a model service for Studio.
+# persistence creates a PVC for model data, mounted at /app/working-data.
 # Note: the PVC name is scoped to the namespace, so only one release per namespace can use persistence at a time.
 # A PV is also created when hostPath.enabled is true (for development/single-node use only).
 # -- PersistentVolumeClaim for model data at /app/working-data.

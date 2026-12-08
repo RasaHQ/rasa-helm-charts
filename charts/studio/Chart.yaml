@@ -5,8 +5,8 @@ type: application
 # Minimum Kubernetes version, enforced by Helm at install time. The `-0` suffix
 # lets pre-release cluster versions satisfy the constraint.
 kubeVersion: ">=1.31.0-0"
-version: 3.0.0-rc.83
-appVersion: "2.0.0-latest"
+version: 3.0.0-rc.84
+appVersion: "2.0.0"
 home: https://helm.rasa.com
 sources:
   - https://github.com/RasaHQ/rasa-helm-charts/tree/main/charts/studio

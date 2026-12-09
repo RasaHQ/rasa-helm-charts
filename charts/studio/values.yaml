@@ -880,7 +880,7 @@ rasaPro:
     # not ship the Copilot docs index yet.
     repository: europe-west3-docker.pkg.dev/rasa-releases/rasa-pro/rasa-pro
     # -- Rasa Pro image tag.
-    tag: "3.22.0rc1"
+    tag: "3.23.0rc1"
     pullPolicy: IfNotPresent
 
   # -- Rasa Pro licence, exposed as `RASA_LICENSE`.
@@ -904,8 +904,9 @@ rasaPro:
     annotations: {}
 
   ingress:
-    # -- Route `/modelservice` and `/builderservice` to Rasa Pro. The builder
-    # routes have NO login check yet, so limit who can reach this host.
+    # -- Route `/modelservice` and `/builderservice` to Rasa Pro. From Rasa Pro
+    # 3.23.0rc1 the builder routes require a Studio-issued token; older images
+    # have no builder login check, so limit who can reach this host.
     enabled: true
     # -- Ingress host. `global.ingressHost` wins when set. The model-service and
     # Copilot URLs are derived from the resolved host. Required while

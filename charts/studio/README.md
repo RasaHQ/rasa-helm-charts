@@ -2,7 +2,7 @@
 
 A Rasa Studio Helm chart for Kubernetes
 
-![Version: 3.0.0-rc.84](https://img.shields.io/badge/Version-3.0.0--rc.84-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square)
+![Version: 3.0.0-rc.85](https://img.shields.io/badge/Version-3.0.0--rc.85-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square)
 
 ## Architecture
 
@@ -70,7 +70,7 @@ You can install the chart from either the OCI registry or the GitHub Helm reposi
 To install the chart with the release name `my-release`:
 
 ```console
-$ helm install my-release oci://europe-west3-docker.pkg.dev/rasa-releases/helm-charts/studio --version 3.0.0-rc.84
+$ helm install my-release oci://europe-west3-docker.pkg.dev/rasa-releases/helm-charts/studio --version 3.0.0-rc.85
 ```
 
 ### Option 2: Install from GitHub Helm Repository
@@ -85,7 +85,7 @@ $ helm repo update
 Then install the chart:
 
 ```console
-$ helm install my-release rasa/studio --version 3.0.0-rc.84
+$ helm install my-release rasa/studio --version 3.0.0-rc.85
 ```
 
 ## Quick Start
@@ -137,13 +137,13 @@ You can pull the chart from either source:
 ### From OCI Registry:
 
 ```console
-$ helm pull oci://europe-west3-docker.pkg.dev/rasa-releases/helm-charts/studio --version 3.0.0-rc.84
+$ helm pull oci://europe-west3-docker.pkg.dev/rasa-releases/helm-charts/studio --version 3.0.0-rc.85
 ```
 
 ### From GitHub Helm Repository:
 
 ```console
-$ helm pull rasa/studio --version 3.0.0-rc.84
+$ helm pull rasa/studio --version 3.0.0-rc.85
 ```
 
 ## General Configuration
@@ -1128,9 +1128,9 @@ changes need work outside your values file.
 | rasaPro.extraVolumes | list | Extra pod volumes, rendered verbatim after the chart-owned ones. | `[]` |
 | rasaPro.image.pullPolicy | string |  | `"IfNotPresent"` |
 | rasaPro.image.repository | string | The combined service needs the full Rasa Pro image. The lite image does not ship the Copilot docs index yet. | `"europe-west3-docker.pkg.dev/rasa-releases/rasa-pro/rasa-pro"` |
-| rasaPro.image.tag | string | Rasa Pro image tag. | `"3.22.0rc1"` |
+| rasaPro.image.tag | string | Rasa Pro image tag. | `"3.23.0rc1"` |
 | rasaPro.ingress.className | string | Ingress class. Falls back to `global.ingressClassName`. | `""` |
-| rasaPro.ingress.enabled | bool | Route `/modelservice` and `/builderservice` to Rasa Pro. The builder routes have NO login check yet, so limit who can reach this host. | `true` |
+| rasaPro.ingress.enabled | bool | Route `/modelservice` and `/builderservice` to Rasa Pro. From Rasa Pro 3.23.0rc1 the builder routes require a Studio-issued token; older images have no builder login check, so limit who can reach this host. | `true` |
 | rasaPro.ingress.extraAnnotations | object | Annotations merged over `global.ingressAnnotations` (these win on conflict). | `{}` |
 | rasaPro.ingress.hostName | string | Ingress host. `global.ingressHost` wins when set. The model-service and Copilot URLs are derived from the resolved host. Required while `rasaPro.ingress.enabled` is true: the render fails with no host. | `""` |
 | rasaPro.ingress.labels | object |  | `{}` |

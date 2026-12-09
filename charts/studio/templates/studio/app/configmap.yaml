@@ -1,0 +1,21 @@
+{{- include "studio.rasaPro.validate" . -}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: studio-web-client-configmap
+data:
+  windowVariables: |
+    window.API_ENDPOINT = "{{ include "studio.webClientUrl" . }}/api";
+    {{- if not (hasKey (.Values.app.webClient.config | default dict) "RASA_PRO_ENABLED") }}
+    window.RASA_PRO_ENABLED = {{ include "studio.app.rasaProEnabled" . | quote }};
+    {{- end }}
+    {{- range $key, $value := .Values.app.webClient.config }}
+    {{- if or (hasPrefix "FEATURE_FLAG_" $key) (eq $key "RASA_PRO_ENABLED") }}
+    window.{{ $key }} = {{ $value | quote }};
+    {{- end }}
+    {{- end }}
+    {{- with .Values.app.webClient.config.CURRENT_VERSION_NUMBER }}
+    window.CURRENT_VERSION_NUMBER = {{ . | quote | trim }};
+    {{- else }}
+    window.CURRENT_VERSION_NUMBER = {{ .Values.tag | default .Chart.AppVersion | quote | trim }};
+    {{- end }}

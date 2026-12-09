@@ -5,37 +5,26 @@
 
 ## Architecture
 
-The Studio chart deploys up to five components. All components share a single `ingressHost` and the `studio-secrets` Kubernetes Secret.
+The Studio chart deploys a unified Studio image. The app serves both the API and the web client; all components share a single host set via `global.ingressHost` and the `studio-secrets` Kubernetes Secret.
 
 | Component | Description | Ingress path | Toggle |
 |-----------|-------------|--------------|--------|
-| **backend** | Studio API server — handles business logic and data persistence | `/api` | always on |
-| **web-client** | React frontend served by nginx | `/` | always on |
-| **keycloak** | Bundled identity provider for user authentication | `/auth` | `keycloak.enabled` (default: `true`) |
-| **event-ingestion** | Kafka consumer that writes conversation events to the database | internal | `eventIngestion.enabled` (default: `true`) |
-| **rasa** | Rasa Pro model server (OCI subchart dependency) | `/talk` | `rasa.enabled` (default: `true`) |
+| **app** | Studio API server and web client — handles business logic and data persistence with Better Auth | `/api` and `/` | always on |
+| **event-ingestion** | Kafka consumer that writes conversation events to the database | internal | `eventIngestion.mode` (`colocated`, `separate`, or `disabled`) |
+| **rasa-pro** | Rasa Pro combined service: the model service and the builder that powers Copilot, in one pod (rendered by this chart) | `/modelservice` and `/builderservice` | `rasaPro.enabled` (default: `true`) |
 
-> **Note:** `rasaProServices` is always disabled in this chart — it requires a separate analytics database that must be provisioned externally.
 
 ## Prerequisites
 
-- Kubernetes 1.30+
+- Kubernetes 1.31+
 - Helm 3.8.0+
 - A PostgreSQL instance (version 14+ recommended) accessible from the cluster
-- A Kafka broker (if `eventIngestion.enabled: true`) accessible from the cluster
+- A Kafka broker accessible from the cluster, only when `eventIngestion.mode` is `colocated` or `separate`
 - A Rasa Pro license key
 
 ## Before You Install
 
-### 1. Build chart dependencies
-
-The Rasa Pro server is bundled as an OCI subchart. Before installing, fetch it:
-
-```console
-$ helm dependency build ./charts/studio
-```
-
-### 2. Create the `studio-secrets` Secret
+### 1. Create the `studio-secrets` Secret
 
 All components read credentials from a single Kubernetes Secret named `studio-secrets` by default.
 A ready-made template is included at the chart root:
@@ -50,13 +39,25 @@ Or create it imperatively:
 
 ```console
 $ kubectl create secret generic studio-secrets \
+    --from-literal=AUTH_SECRET="$(openssl rand -base64 48)" \
+    --from-literal=STUDIO_ENCRYPTION_KEY="$(openssl rand -base64 32 | tr '+/' '-_' | tr -d '=')" \
+    --from-literal=STUDIO_EVENTS_CLIENT_SECRET="rsc_$(openssl rand -base64 32 | tr '+/' '-_' | tr -d '=')" \
+    --from-literal=INITIAL_ADMIN_PASSWORD="$(openssl rand -base64 18)" \
     --from-literal=DATABASE_PASSWORD="<db-password>" \
-    --from-literal=KEYCLOAK_ADMIN_PASSWORD="<keycloak-admin-pw>" \
-    --from-literal=KEYCLOAK_API_PASSWORD="<keycloak-api-pw>" \
     --from-literal=RASA_PRO_LICENSE_SECRET_KEY="<rasa-pro-license>" \
     --from-literal=OPENAI_API_KEY_SECRET_KEY="<openai-api-key>" \
     --from-literal=KAFKA_SASL_PASSWORD="<kafka-sasl-password>"
 ```
+
+The first four values are random, and the command generates them. Create the Secret once and keep it:
+
+- **`AUTH_SECRET`** signs sessions and tokens. At least 32 characters.
+- **`STUDIO_ENCRYPTION_KEY`** encrypts the secrets that Studio stores. 32 bytes, base64url, no padding. **Never change it**: with a new key, Studio cannot read the secrets that it stored.
+- **`STUDIO_EVENTS_CLIENT_SECRET`** lets preview bots in Rasa Pro send events to Studio. `rsc_` plus random characters. The app and Rasa Pro read the same key. After you change it, restart both Deployments.
+
+> **Warning:** If a key is missing, the pod that reads it does not start (`CreateContainerConfigError`).
+
+> **Note:** `INITIAL_ADMIN_PASSWORD` is only needed on a fresh install — see ["Initial Admin User"](#initial-admin-user).
 
 > **Note:** The secret name `studio-secrets` is the default referenced throughout `values.yaml`. If you use a different name, override every `secretName` field accordingly.
 
@@ -92,31 +93,31 @@ $ helm install my-release rasa/{{ template "chart.name" . }} --version {{ templa
 Minimum `values.yaml` to get Studio running (assumes `studio-secrets` already created):
 
 ```yaml
-config:
-  ingressHost: &dns_hostname studio.example.com
+global:
+  ingressHost: studio.example.com
   ingressClassName: nginx
+
+config:
   database:
     host: "postgres.example.com"
     username: "studio"
-    backendDatabaseName: "studio"
-    keycloakDatabaseName: "keycloak"
+    databaseName: "studio"
 
-# Disable event ingestion for a minimal setup — requires Kafka when enabled.
-# See the "Event Ingestion and Kafka" section to configure it once your broker is ready.
-eventIngestion:
-  enabled: false
+# First account on a fresh install — without it nobody can log in.
+app:
+  initialAdmin:
+    email: "admin@example.com"
 ```
 
 ```console
-$ helm dependency build ./charts/studio
 $ helm install my-release rasa/{{ template "chart.name" . }} -f values.yaml
 ```
 
-After install, the backend migration Job runs automatically as a pre-install hook. Monitor progress with:
+After install, the app migration Job runs automatically as a pre-install hook. Monitor progress with:
 
 ```console
 $ kubectl get jobs
-$ kubectl logs job/my-release-studio-database-migration
+$ kubectl logs job/my-release-studio-app-migration
 ```
 
 ## Uninstalling the Chart
@@ -151,28 +152,77 @@ $ helm pull rasa/{{ template "chart.name" . }} --version {{ template "chart.vers
 
 > **Note:** For application specific settings, please refer to our [documentation](https://rasa.com/docs/) and bellow you can find the full list of values.
 
-## Important Notes on `ingressHost` Anchor
+## Initial Admin User
 
-The `config.ingressHost` field in the `values.yaml` file is defined with an **anchor** (`&dns_hostname`) to ensure consistency and reusability across the Helm chart. 
+A fresh install has no users, and every later account is invited by an admin — so
+the first admin comes from the chart:
 
-### Example:
 ```yaml
-# values.yaml
-config:
-  ingressHost: &dns_hostname INGRESS.HOST.NAME
+app:
+  initialAdmin:
+    email: "admin@example.com"
 ```
 
-### Guidelines:
-Do *NOT* delete or modify the anchor (`&dns_hostname`).
-If you need to change the ingress host, only modify the value (e.g., `INGRESS.HOST.NAME`) while keeping the anchor intact.
+That is the only value needed. The password comes from the `INITIAL_ADMIN_PASSWORD`
+key of `studio-secrets`; add it when you
+[create the Secret](#2-create-the-studio-secrets-secret). Override
+`app.initialAdmin.password` to read from a different Secret.
+
+Renders `INITIAL_ADMIN_EMAIL` and `INITIAL_ADMIN_PASSWORD` on the Studio App
+container only.
+
+- **The password is a bootstrap value.** The admin must choose a new one on first
+  login; rotate or remove the Secret key afterwards.
+- **`email` is the switch.** Empty (the default) renders neither variable, so the
+  Secret key need not exist. Leave it empty on an install that already has an
+  admin; set it on a fresh one, or nobody can log in.
+- The account is created only if absent, and is marked in the database, so changing
+  its email later does not spawn a second one.
+- An email without an `@` is rejected at install time.
+
+## Ingress Host Configuration
+
+**Single-host install (recommended):** set one value and the Studio app
+and Rasa Pro model-service ingresses — plus every derived URL
+(`RASA_MODEL_SERVER_BASE_URL`, `WEB_CLIENT_URL`) — resolve from it:
+
+```yaml
+global:
+  ingressHost: studio.example.com
+```
+
+**Split-host install** (model service on its own hostname): leave
+`global.ingressHost` unset — it overrides per-host values when set — and
+configure hosts individually:
+
+```yaml
+app:
+  ingress:
+    hostName: studio.example.com         # Studio app
+rasaPro:
+  ingress:
+    hostName: models.example.com         # model service and builder
+```
+
+The ingress paths (`/modelservice` and `/builderservice`) are fixed by the chart.
+
+Host resolution is two-level: `global.ingressHost` wins when set; otherwise
+each ingress uses its own host (`app.ingress.hostName`,
+`rasaPro.ingress.hostName`). The Rasa Pro ingress is off by default
+(`rasaPro.ingress.enabled=false`): Studio reaches Rasa Pro in-cluster. When you
+enable it, the render fails if no host resolves, because a hostless ingress would
+match every hostname and expose the builder routes. The Studio app
+needs a host even with `app.ingress.enabled=false`: Better Auth, the Rasa Pro
+token issuer and the browser URLs are built from it, so the render fails
+without one.
 
 ## Database Configuration
 
-Studio requires a PostgreSQL database for both the backend services and Keycloak authentication. You can configure database connection settings in two ways:
+Studio requires a PostgreSQL database for the app services.
 
-### Shared Database Configuration
+### Database Configuration
 
-The `config.database` section defines the default database connection settings used by both Studio Backend and Keycloak:
+The `config.database` section defines the database connection settings used by the Studio app:
 
 ```yaml
 config:
@@ -183,13 +233,21 @@ config:
     password:
       secretName: "studio-secrets"
       secretKey: "DATABASE_PASSWORD"
-    backendDatabaseName: "studio"
-    keycloakDatabaseName: "keycloak"
+    databaseName: "studio"
 ```
 
 ### Using Secrets for Sensitive Values
 
 Database credentials can be provided as plain values or secret references:
+
+**Host from secret:**
+```yaml
+config:
+  database:
+    host:
+      secretName: "my-db-secret"
+      secretKey: "DB_HOST"
+```
 
 **Username from secret:**
 ```yaml
@@ -200,11 +258,11 @@ config:
       secretKey: "DB_USERNAME"
 ```
 
-**Backend database name from secret:**
+**App database name from secret:**
 ```yaml
 config:
   database:
-    backendDatabaseName:
+    databaseName:
       secretName: "my-db-secret"
       secretKey: "DB_NAME"
 ```
@@ -216,72 +274,6 @@ config:
     password:
       secretName: "studio-secrets"
       secretKey: "DATABASE_PASSWORD"
-```
-
-**Important Note:** The `keycloakDatabaseName` field must be a plain string value and cannot be stored as a secret reference. This is because Keycloak requires the database name to be part of the JDBC URL and is passed as a query parameter, which must be constructed at template rendering time.
-
-### Keycloak-Specific Database Configuration
-
-If you need different database settings for Keycloak, you can override them using `keycloak.database`. Any values not specified will fall back to `config.database`:
-
-```yaml
-keycloak:
-  database:
-    host: "keycloak-postgres.example.com"
-    port: "5432"
-    username: "keycloak_user"
-    password:
-      secretName: "studio-secrets"
-      secretKey: "KEYCLOAK_DATABASE_PASSWORD"
-    databaseName: "keycloak"
-```
-
-### Complete Example: Separate Databases
-
-This example shows Studio Backend and Keycloak using different PostgreSQL instances:
-
-```yaml
-config:
-  database:
-    # Studio Backend database
-    host: "studio-postgres.example.com"
-    port: "5432"
-    username: "studio_user"
-    password:
-      secretName: "studio-secrets"
-      secretKey: "STUDIO_DB_PASSWORD"
-    backendDatabaseName: "studio"
-    keycloakDatabaseName: "keycloak"  # Fallback for Keycloak if not overridden
-
-keycloak:
-  database:
-    # Keycloak-specific database (overrides config.database)
-    host: "keycloak-postgres.example.com"
-    port: "5432"
-    username: "keycloak_user"
-    password:
-      secretName: "studio-secrets"
-      secretKey: "KEYCLOAK_DB_PASSWORD"
-    databaseName: "keycloak"
-```
-
-### Complete Example: Shared Database
-
-This example shows Studio Backend and Keycloak sharing the same PostgreSQL instance with different databases:
-
-```yaml
-config:
-  database:
-    host: "postgres.example.com"
-    port: "5432"
-    username: "studio_user"
-    password:
-      secretName: "studio-secrets"
-      secretKey: "DATABASE_PASSWORD"
-    backendDatabaseName: "studio"
-    keycloakDatabaseName: "keycloak"
-
-# No keycloak.database override needed - uses config.database settings
 ```
 
 ### AWS RDS IAM Authentication
@@ -297,98 +289,482 @@ config:
     useAwsIamAuth: "true"
     awsRegion: "us-east-1"
     iamDbUsername: "iam_db_user"
-    backendDatabaseName: "studio"
-    keycloakDatabaseName: "keycloak"
+    databaseName: "studio"
 ```
 
 **Note:** When `useAwsIamAuth` is set to `"true"`, the password field is not required as authentication is handled via IAM.
 
-## Chart Dependencies — Rasa Pro
+## Rasa Pro
 
-Studio bundles the [Rasa Pro Helm chart](https://helm.rasa.com) as an optional OCI subchart:
-
-```yaml
-rasa:
-  enabled: true  # set false to use an external Rasa Pro instance
-```
-
-When `rasa.enabled: true`, the bundled Rasa Pro is pre-configured to:
-- Read the license and OpenAI API key from `studio-secrets`
-- Expose the model server at `/talk` on the shared ingress host
-- Use a `Recreate` update strategy (no rolling updates — stateful model loading)
-- Use service name `rasapro` (hardcoded via `fullnameOverride`) — this is the hostname the backend uses internally
-
-When `rasa.enabled: false`, point Studio Backend at your own Rasa Pro instance:
+Studio renders Rasa Pro itself, as the `rasaPro` workload. There is no subchart
+to fetch. It is on by default:
 
 ```yaml
-backend:
-  environmentVariables:
-    MS_API_URL:
-      value: "http://your-rasa-pro-service"
+rasaPro:
+  enabled: true
 ```
 
-> **Note:** `rasaProServices` is always disabled. It requires a dedicated analytics database and must be enabled and configured separately if needed.
+When `rasaPro.enabled: true`, the chart configures Rasa Pro to:
+- Start the combined builder service, `python -m rasa.combined_builder_service`, on port `8000`
+- Read the license and OpenAI API key from `studio-secrets` (`rasaPro.license`, `rasaPro.openaiApiKey`)
+- Read `STUDIO_EVENTS_CLIENT_SECRET` from `app.previewEventsSecret`, the same key the app reads, so preview bots can send events to Studio
+- Expose the model server at `/modelservice` and the builder at `/builderservice` on the ingress host, only when `rasaPro.ingress.enabled=true` (off by default)
+- Use `/modelservice/health` for the startup, liveness and readiness probes on port `8000`
+- Set `RASA_MODEL_SERVER_BASE_URL` and `CORS_ORIGINS` in the container env, derived from `config.connectionType`, the ingress host, and `/modelservice`
+- Set `STUDIO_AUTH_URL` (in-cluster Studio app service URL) the same way, so the model service can introspect Studio sessions for authentication
+- Set `STUDIO_TOKEN_ISSUER` to `<Studio URL>/api/auth`, the issuer of the tokens that Studio sends to Rasa Pro
+- Set `RASA_PRO_URL` on the app to the in-cluster Rasa Pro service URL, without a path. The Studio backend forwards browser calls under `/api/rasa` to its `/modelservice` and `/builderservice`
+- Set `window.RASA_PRO_ENABLED` on the web client to `"true"`, which turns on the features that need Rasa Pro
+- Run one replica with a `Recreate` update strategy. `rasaPro.replicaCount` must be `0` (paused) or `1`; any other value fails the render
+
+Every object is named `<fullname>-rasa-pro`, for example `my-release-studio-rasa-pro`.
+The PersistentVolumeClaim keeps its name, `rasa-pro-data-pvc-<namespace>`.
+
+> **Note:** the `rasa:` values key from 2.x and 3.0.0 release candidates was replaced
+> by `rasaPro:`. A leftover `rasa:` block fails the render with a pointer to the
+> key table in [MIGRATION.md](MIGRATION.md).
+
+When `rasaPro.enabled: false` and the combined builder service runs elsewhere, set its root URL, without a path, as `RASA_PRO_URL` in `app.env`. The Studio backend forwards browser calls to it, so it must be reachable from the app pod. The chart sets `window.RASA_PRO_ENABLED` to `"true"` when the app has a non-empty `RASA_PRO_URL`:
+
+```yaml
+app:
+  env:
+    - name: RASA_PRO_URL
+      value: "http://rasa-pro.rasa.svc.cluster.local:8000"
+```
+
+Studio does not read `MS_API_URL` or `COPILOT_API_URL`. When `app.env` declares `RASA_PRO_URL`, the chart does not set it itself. `app.webClient.config.RASA_PRO_ENABLED` overrides the flag.
+
+Set these on the external Rasa Pro, as the chart does on the bundled one:
+
+- `STUDIO_EVENTS_CLIENT_SECRET`: the same value as in `studio-secrets`
+- `STUDIO_TOKEN_ISSUER`: `<Studio URL>/api/auth`, for example `https://studio.example.com/api/auth`
+- `STUDIO_AUTH_URL`: a Studio app URL that Rasa Pro can reach
+
+### The builder
+
+The builder routes (`/builderservice`) are what Copilot uses to create, train
+and evaluate agents. They are served by the same combined builder service as
+`/modelservice`.
+
+> **Builder authentication needs Rasa Pro 3.23.0rc1 or later.** From that
+> version the builder routes require a Studio-issued token. Older images that
+> ship the combined service (such as `3.23.0.dev3`) have no builder login check:
+> anyone who can reach `/builderservice` can read and change every agent. With
+> such an image, keep `rasaPro.ingress.enabled=false` (the default).
+
+- **Image.** The combined service needs a Rasa Pro image that contains
+  `rasa.combined_builder_service`, and it must be the full image
+  (`rasa-pro/rasa-pro`). The lite image does not ship the Copilot docs index yet.
+- **A host is needed.** With the Rasa Pro ingress enabled, the render fails
+  unless `global.ingressHost` or `rasaPro.ingress.hostName` is set.
+- **No catch-all path.** Never add `/` to the model service ingress. The
+  combined service also serves `/webhooks/...`, `/inspector.io` and
+  `/swagger...` at the root, with no login check.
+- **Storage.** The builder keeps one git repository per agent and the Copilot
+  history under `/app/working-data`, an `emptyDir` by default. That survives a
+  container restart but not a pod replacement (such as a `helm upgrade`), so
+  turn on `rasaPro.persistence` — see [Model Storage](#model-storage).
+- **Environment.** The builder has no settings of its own. It reads the licence
+  and model key the model service already has. The browser reaches it through
+  Studio's `/api/rasa/builder-service` proxy, or directly when the Rasa Pro
+  ingress is enabled; then the chart's `CORS_ORIGINS` applies to it too. Keep `STUDIO_AUTH_URL` set: without it every protected model service
+  route answers 503, and Copilot cannot train or deploy.
+
 
 ### Rasa Pro Model Service Environment Variables
 
-The following environment variables can be configured on the Rasa Pro model server container via `rasa.rasa.overrideEnv`:
+The following environment variables can be configured on the Rasa Pro model server container via `rasaPro.env`:
 
 | Variable | Description | Default |
 |----------|-------------|---------|
 | `MAX_PARALLEL_TRAININGS` | Maximum number of parallel model trainings the model service will run simultaneously | `10` |
 | `MAX_PARALLEL_BOT_RUNS` | Maximum number of parallel bot conversations the model service will handle simultaneously | `10` |
-| `RASA_REMOTE_STORAGE` | Cloud storage backend where trained models are uploaded (e.g. `aws`, `gcs`, `azure`). Leave unset to disable remote storage. | `None` |
+| `RASA_REMOTE_STORAGE` | Cloud storage backend where trained models are uploaded — `aws`, `gcs` or `azure`. Unset means models stay on local disk. See [Model Storage](#model-storage). | `None` |
 
-Example:
+`rasaPro.env` is **appended** after the three variables the chart sets itself: `RASA_LICENSE` (from `rasaPro.license`), `OPENAI_API_KEY` (from `rasaPro.openaiApiKey`) and `STUDIO_EVENTS_CLIENT_SECRET` (from `app.previewEventsSecret`). Re-declaring any of those in `rasaPro.env` fails the render. To source them from a different Secret, change `rasaPro.license` / `rasaPro.openaiApiKey` / `app.previewEventsSecret`.
 
 ```yaml
-rasa:
+rasaPro:
   enabled: true
-  rasa:
-    overrideEnv:
-      - name: MAX_PARALLEL_TRAININGS
-        value: "5"
-      - name: MAX_PARALLEL_BOT_RUNS
-        value: "20"
-      - name: RASA_REMOTE_STORAGE
-        value: "aws"
+  env:
+    - name: MAX_PARALLEL_TRAININGS
+      value: "5"
+    - name: MAX_PARALLEL_BOT_RUNS
+      value: "20"
+    - name: RASA_REMOTE_STORAGE
+      value: "aws"
 ```
 
-### Studio Backend Model Service Environment Variables
+`rasaPro.envFrom` adds `envFrom` sources. To override `RASA_MODEL_SERVER_BASE_URL`, `CORS_ORIGINS`, `STUDIO_AUTH_URL` or `STUDIO_TOKEN_ISSUER`, set the same name in `rasaPro.env`: it replaces the chart's entry. `envFrom` cannot override them, because container `env` always wins over `envFrom`.
 
-The following environment variables control how Studio Backend polls and manages the Rasa Pro model service, configurable via `backend.environmentVariables`:
+### Init and extra containers
+
+`rasaPro.initContainers`, `rasaPro.extraContainers`, `rasaPro.extraVolumes` and
+`rasaPro.extraVolumeMounts` are rendered verbatim into the pod. Under the
+restricted Pod Security Standard (the chart's default) every container you add
+must set its own `securityContext` (`runAsNonRoot`, `allowPrivilegeEscalation:
+false`, drop `ALL` capabilities, `seccompProfile: RuntimeDefault`), or admission
+rejects the pod. See `ci/rasa-pro-sidecar-values.yaml` for a working example.
+
+### Studio App Model Service Environment Variables
+
+The following environment variables control how Studio App polls and manages the Rasa Pro model service, configurable via `app.env`:
 
 | Variable | Description | Default |
 |----------|-------------|---------|
-| `TRAINING_POLLING_INTERVAL_MS` | Interval (ms) at which Studio Backend polls the model service for training status updates | `1000` |
-| `MODEL_POLLING_INTERVAL_MS` | Interval (ms) at which Studio Backend polls the model service for model status updates | `2000` |
+| `TRAINING_POLLING_INTERVAL_MS` | Interval (ms) at which Studio App polls the model service for training status updates | `1000` |
+| `MODEL_POLLING_INTERVAL_MS` | Interval (ms) at which Studio App polls the model service for model status updates | `2000` |
 | `MODEL_INACTIVE_AFTER_MS` | Time (ms) after which an unused model is marked as inactive | `3600000` (1 hour) |
 
 Example:
 
 ```yaml
-backend:
-  environmentVariables:
-    TRAINING_POLLING_INTERVAL_MS:
-      value: "2000"
-    MODEL_POLLING_INTERVAL_MS:
-      value: "5000"
-    MODEL_INACTIVE_AFTER_MS:
-      value: "7200000"  # 2 hours
+app:
+  env:
+    - name: TRAINING_POLLING_INTERVAL_MS
+      value: "10000"
+    - name: MODEL_POLLING_INTERVAL_MS
+      value: "60000"
+    - name: MODEL_INACTIVE_AFTER_MS
+      value: "600000"
 ```
 
-## Internal Service Communication
+## Model Storage
 
-`config.connectionType` controls the URL scheme used for **internal** service-to-service calls (backend → Keycloak, backend → Rasa Pro). Set to `"https"` only when internal services communicate over HTTPS:
+The model service writes trained models to `/app/working-data` inside its
+container. By default the chart mounts an `emptyDir` there. It survives
+container restarts, but is lost when the pod is replaced: every `helm upgrade`
+that changes the pod, rescheduling, or node loss.
+
+The `emptyDir` has no size cap by default, so it can fill the node's disk and
+get the pod evicted. Set `rasaPro.persistence.emptyDir.sizeLimit` (for example
+`10Gi`) to cap it. If you mount your own volume at `/app/working-data` through
+`rasaPro.extraVolumeMounts`, the chart adds no `emptyDir`.
+
+Pick one of the two options below before going to production:
+
+| Option | Survives container restart | Survives pod replacement | Good for |
+|--------|------------------|--------------------|----------|
+| `emptyDir` (default) | ✅ | ❌ | Trying Studio out; retraining is cheap |
+| `rasaPro.persistence` — a PersistentVolumeClaim | ✅ | depends on the StorageClass | Single-cluster installs |
+| `RASA_REMOTE_STORAGE` — object storage | ✅ | ✅ | Production, multi-cluster, disaster recovery |
+
+The two are not exclusive. Remote storage alone is enough; a PVC on top only
+saves a re-download.
+
+### Option 1 — PersistentVolumeClaim
+
+```yaml
+rasaPro:
+  persistence:
+    create: true
+    storageClassName: "gp3"   # required once create is true
+    storageRequests: 5Gi
+```
+
+This creates a `ReadWriteOnce` PVC named `rasa-pro-data-pvc-<namespace>` and
+mounts it at `/app/working-data`.
+
+| Value | Default | Description |
+|-------|---------|-------------|
+| `rasaPro.persistence.create` | `false` | Create the claim and mount it instead of the default `emptyDir`. |
+| `rasaPro.persistence.storageClassName` | _unset_ | **Required when `create` is true** — the render fails without it. Use `""` to bind a classless PersistentVolume. |
+| `rasaPro.persistence.storageRequests` | `1Gi` | Size requested by the claim. |
+| `rasaPro.podSecurityContext.fsGroup` | `1001` | Group that owns the mounted volume. Must match the image's uid or the model service cannot write. |
+
+Constraints worth knowing before you enable it:
+
+- **Always name the StorageClass.** Leaving it unset makes Kubernetes substitute
+  the cluster default at admission. The chart then renders the field as empty on
+  the next upgrade, Kubernetes treats it as an immutable field, and **every later
+  `helm upgrade` fails**. Installs still work, which is what makes this one hard
+  to spot.
+- **One release per namespace.** The PVC name is derived from the namespace, not
+  the release, so two Studio releases in one namespace collide.
+- **`ReadWriteOnce` only.** The claim cannot be shared, which fits the
+  single-replica `Recreate` strategy.
+- **Changing the mount path.** Set `RASA_MODEL_SERVER_BASE_DIRECTORY` on the
+  model service container to move the working directory off `working-data`. The
+  chart mounts `/app/working-data`, so changing one without the other detaches
+  the volume from where models are written.
+
+### Option 2 — Remote storage
+
+Set `RASA_REMOTE_STORAGE` to `aws`, `gcs` or `azure` and the model service
+uploads every trained model to that bucket and downloads it back on demand.
+
+> **All of these go in `rasaPro.env`.** It is appended after the chart-owned
+> `RASA_LICENSE` and `OPENAI_API_KEY`, so there is nothing to re-declare. See
+> [Rasa Pro Model Service Environment Variables](#rasa-pro-model-service-environment-variables).
+
+> **Never use `value:` for a credential.** Anything inlined there is stored in
+> the Helm release history, where every past revision keeps its own copy. Use
+> `valueFrom.secretKeyRef` and add the key to `studio-secrets`.
+
+#### Amazon S3
+
+| Variable | Description |
+|----------|-------------|
+| `RASA_REMOTE_STORAGE` | `aws` |
+| `BUCKET_NAME` | Target S3 bucket. |
+| `AWS_DEFAULT_REGION` | Region the bucket lives in. |
+
+The bucket policy needs `s3:PutObject`, `s3:GetObject` and `s3:ListBucket` on
+both `arn:aws:s3:::<bucket>` and `arn:aws:s3:::<bucket>/*`.
+
+Then pick **one** authentication mode.
+
+**Mode A — IAM Roles for Service Accounts (recommended on EKS).** Annotate the
+model service's ServiceAccount; no AWS credentials go anywhere near the chart:
+
+```yaml
+rasaPro:
+  serviceAccount:
+    create: true
+    annotations:
+      eks.amazonaws.com/role-arn: "arn:aws:iam::<account-id>:role/<role-name>"
+  env:
+    - name: RASA_REMOTE_STORAGE
+      value: "aws"
+    - name: BUCKET_NAME
+      value: "my-studio-models"
+    - name: AWS_DEFAULT_REGION
+      value: "eu-central-1"
+```
+
+The EKS pod identity webhook sees that annotation and injects `AWS_ROLE_ARN`,
+`AWS_WEB_IDENTITY_TOKEN_FILE` and `AWS_STS_REGIONAL_ENDPOINTS` into the
+container, along with the projected token volume. **Do not set those three
+yourself** — the webhook owns them.
+
+> **Note:** the chart sets `rasaPro.automountServiceAccountToken: false`. That does
+> not break IRSA. The webhook mounts its own `aws-iam-token` projected volume,
+> which is independent of the Kubernetes API token.
+
+Set the three variables by hand only where that webhook does not run (a
+self-managed cluster with an external OIDC provider, for example):
+
+```yaml
+    - name: AWS_ROLE_ARN
+      value: "arn:aws:iam::<account-id>:role/<role-name>"
+    - name: AWS_WEB_IDENTITY_TOKEN_FILE
+      value: "/var/run/secrets/eks.amazonaws.com/serviceaccount/token"
+    - name: AWS_STS_REGIONAL_ENDPOINTS
+      value: "regional"
+```
+
+**Mode B — static access keys.** Use this only where IRSA is unavailable; the
+credentials are long-lived and must be rotated by hand.
+
+```yaml
+rasaPro:
+  env:
+    - name: RASA_REMOTE_STORAGE
+      value: "aws"
+    - name: BUCKET_NAME
+      value: "my-studio-models"
+    - name: AWS_DEFAULT_REGION
+      value: "eu-central-1"
+    - name: AWS_ACCESS_KEY_ID
+      valueFrom:
+        secretKeyRef:
+          name: studio-secrets
+          key: AWS_ACCESS_KEY_ID
+    - name: AWS_SECRET_ACCESS_KEY
+      valueFrom:
+        secretKeyRef:
+          name: studio-secrets
+          key: AWS_SECRET_ACCESS_KEY
+```
+
+#### Google Cloud Storage
+
+| Variable | Description |
+|----------|-------------|
+| `RASA_REMOTE_STORAGE` | `gcs` |
+| `BUCKET_NAME` | Target GCS bucket. |
+| `GOOGLE_APPLICATION_CREDENTIALS` | **Path to a service account key file**, not the key itself. Omit it when using Workload Identity. |
+
+**On GKE with Workload Identity**, bind the Google service account to the
+Kubernetes one and set no credentials at all:
+
+```yaml
+rasaPro:
+  serviceAccount:
+    create: true
+    annotations:
+      iam.gke.io/gcp-service-account: "studio-models@<project>.iam.gserviceaccount.com"
+  env:
+    - name: RASA_REMOTE_STORAGE
+      value: "gcs"
+    - name: BUCKET_NAME
+      value: "my-studio-models"
+```
+
+**Anywhere else**, `GOOGLE_APPLICATION_CREDENTIALS` names a file, so the key has
+to be mounted into the container first:
+
+```console
+$ kubectl create secret generic studio-gcs-key --from-file=key.json=./sa-key.json
+```
+
+```yaml
+rasaPro:
+  extraVolumes:
+    - name: gcs-key
+      secret:
+        secretName: studio-gcs-key
+  extraVolumeMounts:
+    - name: gcs-key
+      mountPath: /var/secrets/gcs
+      readOnly: true
+  env:
+    - name: RASA_REMOTE_STORAGE
+      value: "gcs"
+    - name: BUCKET_NAME
+      value: "my-studio-models"
+    - name: GOOGLE_APPLICATION_CREDENTIALS
+      value: "/var/secrets/gcs/key.json"
+```
+
+#### Azure Blob Storage
+
+| Variable | Description |
+|----------|-------------|
+| `RASA_REMOTE_STORAGE` | `azure` |
+| `AZURE_CONTAINER` | Target blob container. |
+| `AZURE_ACCOUNT_NAME` | Storage account name. |
+| `AZURE_ACCOUNT_KEY` | Storage account key — a credential, so read it from a Secret. |
+
+```yaml
+rasaPro:
+  env:
+    - name: RASA_REMOTE_STORAGE
+      value: "azure"
+    - name: AZURE_CONTAINER
+      value: "studio-models"
+    - name: AZURE_ACCOUNT_NAME
+      value: "mystudiostorage"
+    - name: AZURE_ACCOUNT_KEY
+      valueFrom:
+        secretKeyRef:
+          name: studio-secrets
+          key: AZURE_ACCOUNT_KEY
+```
+
+### Further reading
+
+- [Model Storage](https://rasa.com/docs/reference/integrations/model-storage) —
+  the full list of supported backends, their environment variables, and how to
+  write a custom `Persistor`.
+- [Studio Architecture — Model Storage](https://rasa.com/docs/reference/architecture/studio#model-storage) —
+  where the model service keeps models and how `RASA_REMOTE_STORAGE` fits in.
+
+## GitHub App Integration (optional)
+
+To let Studio connect projects to GitHub repositories, create a GitHub App and
+provide its credentials. All three values must be set together. Leave them unset
+if you do not use GitHub integration.
+
+```yaml
+app:
+  github:
+    appId:
+      secretName: "studio-secrets"
+      secretKey: "GITHUB_APP_ID"
+    installationId:
+      secretName: "studio-secrets"
+      secretKey: "GITHUB_APP_INSTALLATION_ID"
+    privateKey:
+      secretName: "studio-secrets"
+      secretKey: "GITHUB_APP_PRIVATE_KEY"
+```
+
+Add the matching keys to `studio-secrets`. Each entry is an independent secret
+reference, so the values may live in one Secret or three — useful when only the
+private key is synced from an external secret store.
+
+Renders `GITHUB_APP_ID`, `GITHUB_APP_INSTALLATION_ID` and `GITHUB_APP_PRIVATE_KEY`
+on the Studio App container only. Setting some but not all three fails
+`helm install`/`helm upgrade`.
+
+### Segment product telemetry
+
+Studio product telemetry is on by default. The published image already includes
+the Segment write key. Set `STUDIO_TELEMETRY_ENABLED` to `"false"` to opt out.
+`STUDIO_USER_ID_TELEMETRY_ENABLED` controls per-user attribution: set it to
+`"false"` for deployments that must not send real user ids (for example a bank
+or a works-council requirement). Events then use a shared constant identity.
+
+```yaml
+app:
+  env:
+    - name: DELETE_CONVERSATIONS_CRON_EXPRESSION
+      value: "0 * * * *"
+    - name: STUDIO_TELEMETRY_ENABLED
+      value: "false"
+    - name: STUDIO_USER_ID_TELEMETRY_ENABLED
+      value: "true"
+```
+
+| Variable | Description | Default |
+|----------|-------------|---------|
+| `STUDIO_TELEMETRY_ENABLED` | Master switch for Segment product telemetry. | `"true"` |
+| `STUDIO_USER_ID_TELEMETRY_ENABLED` | When `"true"`, Segment events use the authenticated user id. When `"false"`, every event uses a shared constant identity instead of a real user id. | `"true"` |
+
+> **Note:** A custom `app.env` list replaces the chart default list wholesale.
+> Keep the default entries you still need (including
+> `DELETE_CONVERSATIONS_CRON_EXPRESSION`, `STUDIO_TELEMETRY_ENABLED`, and
+> `STUDIO_USER_ID_TELEMETRY_ENABLED`) when overriding.
+
+### AI tagging
+
+AI tagging has no chart switch. It is available whenever the Studio App has a
+Rasa Pro URL (the bundled Rasa Pro, or `RASA_PRO_URL` in `app.env` for an
+external one) and that Rasa Pro serves the builder's LLM call. An older Rasa
+Pro shows AI tagging as not supported. Live tagging sends sessions to the LLM
+only for projects that have a live tag.
+
+The tuning settings have backend defaults and are not chart values. If you ever
+need them, set them through `app.env`: `AI_TAGGING_MAX_ATTEMPTS` (default `3`,
+tries per batch including the first) and `AI_TAGGING_LIVE_MAX_WAIT_SECONDS`
+(default `600`, how long a partial live batch waits before it is sent).
+
+## URL Scheme (`connectionType`)
+
+`config.connectionType` sets the URL **scheme** (`http` or `https`) for all externally visible URLs the chart derives from the ingress host:
+
+- app `API_URL`, `BETTER_AUTH_BASE_URL`, and `WEB_CLIENT_URL`
+- the app-served web client's `API_ENDPOINT`
+- the model service `RASA_MODEL_SERVER_BASE_URL`
+- `CORS_ORIGINS`
+- Rasa Pro's `STUDIO_TOKEN_ISSUER`
+
+The default is `"https"`, which is right whenever clients reach these hosts over TLS, including when TLS ends at the ingress or a load balancer and pods talk plain HTTP inside the cluster (the common setup). Set `"http"` only when nothing in front of Studio terminates TLS, for example on kind, a local cluster or an internal plain-HTTP install:
 
 ```yaml
 config:
-  connectionType: "https"  # default: "http"
+  connectionType: "http"  # default: "https"
 ```
 
-If your ingress terminates TLS externally and services communicate over plain HTTP inside the cluster (the common setup), keep the default `"http"`. A mismatch causes backend-to-Keycloak authentication failures.
+It does **not** affect in-cluster service-to-service calls — those use in-cluster `http://` service URLs (e.g. Rasa Pro → app at `STUDIO_AUTH_URL`).
 
-> **Note:** `config.keycloak.url` can override the Keycloak endpoint entirely (e.g. `https://<ingressHost>/auth`). This is only needed when your cluster redirects internal HTTP traffic to HTTPS.
+### TLS
+
+With `"https"`, better-auth sets the `Secure` flag on session cookies, and Studio refuses token requests that reach the ingress over plain http ([RFC 6749 §3.2](https://datatracker.ietf.org/doc/html/rfc6749#section-3.2)). Studio detects them from `X-Forwarded-Proto`, so:
+
+- Turn on the ingress https redirect, so that a client set up with an `http://` URL fails at the ingress instead of reaching Studio. The redirect cannot stop that first request, so the client secret still crosses the network once. Rotate any secret that a client sent over http. With ingress-nginx:
+
+  ```yaml
+  app:
+    ingress:
+      extraAnnotations:
+        nginx.ingress.kubernetes.io/force-ssl-redirect: "true"
+  ```
+
+- The ingress must set or overwrite `X-Forwarded-Proto`, never pass through a client-supplied value. ingress-nginx does this by default (keep `use-forwarded-headers` off unless a trusted proxy sits in front of it).
+- In-cluster calls between Studio and Rasa Pro stay plain http. Mutual TLS is out of scope. Add a service mesh if you need it.
 
 ## Event Ingestion and Kafka
 
@@ -396,48 +772,73 @@ The event-ingestion component consumes Rasa Pro conversation events from a Kafka
 
 ```yaml
 eventIngestion:
-  environmentVariables:
-    KAFKA_BOOTSTRAP_SERVERS:
+  env:
+    - name: KAFKA_BROKER_ADDRESS
       value: "kafka-broker:9092"
-    KAFKA_TOPIC:
+    - name: KAFKA_TOPIC
       value: "rasa-events"
 ```
+
+> **Note:** A user-supplied `env` list replaces the chart defaults wholesale — always carry over `KAFKA_TOPIC`, `KAFKA_DLQ_TOPIC`, `KAFKA_GROUP_ID`, `KAFKA_SASL_PASSWORD`.
 
 ### SASL Authentication
 
 ```yaml
 eventIngestion:
-  environmentVariables:
-    KAFKA_SASL_MECHANISM:
-      value: "SCRAM-SHA-256"  # plain | SCRAM-SHA-256 | SCRAM-SHA-512
-    KAFKA_SASL_USERNAME:
-      value: "kafka-user"
-    KAFKA_SASL_PASSWORD:
-      secret:
-        name: studio-secrets
-        key: KAFKA_SASL_PASSWORD
+  env:
+    - name: KAFKA_BROKER_ADDRESS
+      value: "kafka.example.com:9092"
+    - name: KAFKA_SASL_MECHANISM
+      value: "SCRAM-SHA-512"
+    - name: KAFKA_SASL_USERNAME
+      value: "studio"
+    - name: KAFKA_SASL_PASSWORD
+      valueFrom:
+        secretKeyRef:
+          name: studio-secrets
+          key: KAFKA_SASL_PASSWORD
+    - name: KAFKA_TOPIC
+      value: "rasa-events"
+    - name: KAFKA_DLQ_TOPIC
+      value: "rasa-events-dlq"
+    - name: KAFKA_GROUP_ID
+      value: "studio"
 ```
+
+> **Note:** A user-supplied `env` list replaces the chart defaults wholesale — always carry over `KAFKA_TOPIC`, `KAFKA_DLQ_TOPIC`, `KAFKA_GROUP_ID`, `KAFKA_SASL_PASSWORD`.
 
 ### SSL/TLS
 
 ```yaml
 eventIngestion:
-  environmentVariables:
-    KAFKA_ENABLE_SSL:
+  env:
+    - name: KAFKA_ENABLE_SSL
       value: "true"
-    KAFKA_REJECT_UNAUTHORIZED:
+    - name: KAFKA_CUSTOM_SSL
+      value: "true"
+    - name: KAFKA_REJECT_UNAUTHORIZED
       value: "true"
     # Mount custom certificates via eventIngestion.volumes / eventIngestion.volumeMounts
     # then reference the paths below:
-    KAFKA_CA_FILE:
+    - name: KAFKA_CA_FILE
       value: "/etc/ssl/kafka/ca.crt"
-    KAFKA_CERT_FILE:
+    - name: KAFKA_CERT_FILE
       value: "/etc/ssl/kafka/tls.crt"
-    KAFKA_KEY_FILE:
+    - name: KAFKA_KEY_FILE
       value: "/etc/ssl/kafka/tls.key"
 ```
 
-To disable event ingestion entirely: `eventIngestion.enabled: false`.
+> **Note:** A user-supplied `env` list replaces the chart defaults wholesale — always carry over `KAFKA_TOPIC`, `KAFKA_DLQ_TOPIC`, `KAFKA_GROUP_ID`, `KAFKA_SASL_PASSWORD`.
+
+Set `eventIngestion.mode` to `disabled` (default), `colocated`, or `separate`. `disabled` runs no Kafka consumer, and Mantle agents send events to Studio's `/api/events` over HTTP. `colocated` runs the consumer in the app pod; `separate` deploys a dedicated workload. Do not run dual consumers—the chart fails validation when configuration would do so.
+
+**Which keys apply when:**
+
+| Applies when | Keys |
+| --- | --- |
+| Both `colocated` and `separate` | Kafka-related env under `eventIngestion.env` |
+| Only `mode: separate` | `replicaCount`, `image`, `resources`, `serviceAccount`, HPA/`autoscaling`, scheduling (`nodeSelector` / `affinity` / `tolerations`) |
+| `colocated` (on app) and `separate` (on sibling) | `volumes`, `volumeMounts`, `envFrom`, `extraContainers` |
 
 ## Network Policies
 
@@ -449,33 +850,63 @@ networkPolicy:
   denyAll: true
 ```
 
-When enabled, three policies are created:
-- **deny-all** — drops all ingress/egress by default (namespace-scoped)
-- **allow-dns-access** — permits UDP/TCP port 53 for DNS resolution
-- **ingress-egress-from-kubelet** — allows Kubernetes health-check traffic from the kubelet
+All policies are named after the release and select only its pods.
 
-> **Note:** Requires a CNI plugin that enforces `NetworkPolicy` (e.g. Calico, Cilium, Antrea). Enabling network policies without a compatible CNI has no effect.
+| policy | created when | effect |
+|---|---|---|
+| `deny-all` | `denyAll: true` | drops all ingress and egress |
+| `allow-dns-access` | always | UDP/TCP 53 to `dnsNamespace` |
+| `kubelet-access` | `nodeCIDR` set | probe traffic from the nodes to the app pods |
+| `allow-egress` | `egressPorts` non-empty | outbound to the listed ports |
+| `allow-ingress` | `allowIngressFrom` non-empty | inbound from the listed peers |
+| `app-allow-rasa-pro`, `rasa-pro-allow-app` | `rasaPro.enabled` | the app to Rasa Pro on `8000`, and Rasa Pro to the app on `app.service.targetPort` |
+
+With `denyAll: true` you **must** set the last three, or Studio cannot reach its database and nothing can reach Studio:
+
+```yaml
+networkPolicy:
+  enabled: true
+  denyAll: true
+  nodeCIDR:
+    - ipBlock:
+        cidr: 10.0.0.0/16        # your node CIDR, for kubelet probes
+  egressPorts:
+    - { port: 443, protocol: TCP }
+    - { port: 80,  protocol: TCP }
+    - { port: 5432, protocol: TCP }   # PostgreSQL
+    - { port: 9092, protocol: TCP }   # Kafka
+  allowIngressFrom:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: ingress-nginx
+```
+
+> **Note:** requires a CNI that enforces `NetworkPolicy` (Calico, Cilium, Antrea). Without one, enabling this has no effect.
+
+> **Note:** these policies also select the Rasa Pro pods (they share Studio's selector labels), so Rasa Pro's egress is limited to `networkPolicy.egressPorts`. Rasa Pro needs 443 for LLM providers and licence checks. Probes (kubelet to port `8000`) and ingress to port `8000` are allowed by the chart's `<fullname>-rasa-pro-kubelet-access` and `<fullname>-rasa-pro-allow-ingress` policies.
+
+> **Note:** the app forwards browser calls to Rasa Pro on port `8000`, and Rasa Pro calls the app back on `STUDIO_AUTH_URL` (`app.service.targetPort`, 4000 by default). The `<fullname>-app-allow-rasa-pro` and `<fullname>-rasa-pro-allow-app` policies allow both directions. They add the `Ingress` policy type only when `denyAll`, `nodeCIDR` or `allowIngressFrom` already restricts inbound traffic.
 
 ## Database Migration
 
-The backend runs a `pre-install,pre-upgrade` Helm hook Job that applies database schema migrations before any pods start. On first install this job creates all tables; on upgrades it applies incremental migrations.
+The app runs a `pre-install,pre-upgrade` Helm hook Job that applies database schema migrations before any pods start. On first install this job creates all tables; on upgrades it applies incremental migrations.
 
 Monitor migration progress:
 
 ```console
 $ kubectl get jobs
-$ kubectl logs job/<release-name>-studio-database-migration
+$ kubectl logs job/<release-name>-studio-app-migration
 ```
 
 **If a migration fails**, the job is preserved for debugging — inspect the logs before retrying:
 
 ```console
-$ kubectl logs job/<release-name>-studio-database-migration
+$ kubectl logs job/<release-name>-studio-app-migration
 ```
 
 Once you have identified and resolved the root cause, re-run `helm upgrade`. The failed job is automatically cleaned up before the next migration attempt.
 
-Enable `backend.migration.waitForIt: true` to make the migration job wait for PostgreSQL to be reachable before running. Useful when the database may not be immediately available at deploy time.
+Enable `app.migration.waitForIt: true` to make the migration job wait for PostgreSQL to be reachable before running. Useful when the database may not be immediately available at deploy time.
 
 ## Upgrading
 
@@ -484,10 +915,19 @@ When upgrading between chart versions, Helm runs the database migration hook aut
 To upgrade to a new version:
 
 ```console
-$ helm dependency build ./charts/studio
 $ helm upgrade my-release rasa/{{ template "chart.name" . }} --version <new-version> -f values.yaml
 ```
 
 Check the [chart changelog](https://github.com/RasaHQ/rasa-helm-charts/releases) for breaking changes before upgrading major versions.
+
+### Upgrading to chart 3.0.0
+
+3.0.0 is a breaking release: the `backend`, `web-client` and standalone
+`event-ingestion` Deployments collapse into one `app` Deployment on the unified
+`studio` image, bundled Keycloak is replaced by Better Auth, and Rasa Pro is
+rendered by this chart as `rasaPro` instead of a subchart. It requires Studio >= 2.0.0. Five
+changes need work outside your values file.
+
+**See [MIGRATION.md](MIGRATION.md) for the full guide.**
 
 {{ template "chart.valuesSection" . }}

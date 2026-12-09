@@ -40,8 +40,8 @@ helm.sh/chart: {{ include "studio.chart" . }}
 app.kubernetes.io/version: {{ .Chart.AppVersion | quote }}
 {{- end }}
 app.kubernetes.io/managed-by: {{ .Release.Service }}
-{{ if .Values.global.additionalDeploymentLabels -}}
-{{- $.Values.global.additionalDeploymentLabels | toYaml -}}
+{{ if .Values.global.extraDeploymentLabels -}}
+{{- $.Values.global.extraDeploymentLabels | toYaml -}}
 {{- end }}
 {{- end }}
 
@@ -54,21 +54,13 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- end }}
 
 {{/*
-Selector labels for Nginx Proxy
+Create the name of the app service account to use for Studio App
 */}}
-{{- define "nginx.selectorLabels" -}}
-app.kubernetes.io/name: nginx-reverse-proxy
-app.kubernetes.io/instance: {{ .Release.Name }}
-{{- end }}
-
-{{/*
-Create the name of the backend service account to use for Backend
-*/}}
-{{- define "studio.backend.serviceAccountName" -}}
-{{- if .Values.backend.serviceAccount.create }}
-{{- default (printf "%s-backend" (include "studio.fullname" .)) .Values.backend.serviceAccount.name }}
+{{- define "studio.app.serviceAccountName" -}}
+{{- if .Values.app.serviceAccount.create }}
+{{- default (printf "%s-app" (include "studio.fullname" .)) .Values.app.serviceAccount.name }}
 {{- else }}
-{{- default "default" .Values.backend.serviceAccount.name }}
+{{- default "default" .Values.app.serviceAccount.name }}
 {{- end }}
 {{- end }}
 
@@ -77,44 +69,23 @@ Create the name of the eventIngestion service account to use for Event Ingestion
 */}}
 {{- define "studio.eventIngestion.serviceAccountName" -}}
 {{- if .Values.eventIngestion.serviceAccount.create }}
-{{- default (printf "%s-event-ingestion" (include "studio.fullname" .)) .Values.eventIngestion.serviceAccount.name }}
+{{- default (printf "%s-app-ingestion" (include "studio.fullname" .)) .Values.eventIngestion.serviceAccount.name }}
 {{- else }}
 {{- default "default" .Values.eventIngestion.serviceAccount.name }}
 {{- end }}
 {{- end }}
 
 {{/*
-Create the name of the backend migration service account to use for Database Migration Job
+Create the name of the app migration service account to use for Database Migration Job
 */}}
-{{- define "studio.backend.migration.serviceAccountName" -}}
-{{- if .Values.backend.migration.serviceAccount.create }}
-{{- default (printf "%s-db-migration" (include "studio.fullname" .)) .Values.backend.migration.serviceAccount.name }}
+{{- define "studio.app.migration.serviceAccountName" -}}
+{{- if .Values.app.migration.serviceAccount.create }}
+{{- default (printf "%s-app-migration" (include "studio.fullname" .)) .Values.app.migration.serviceAccount.name }}
 {{- else }}
-{{- default "default" .Values.backend.migration.serviceAccount.name }}
+{{- default "default" .Values.app.migration.serviceAccount.name }}
 {{- end }}
 {{- end }}
 
-{{/*
-Create the name of the keycloak service account to use for Keycloak
-*/}}
-{{- define "studio.keycloak.serviceAccountName" -}}
-{{- if .Values.keycloak.serviceAccount.create }}
-{{- default (printf "%s-keycloak" (include "studio.fullname" .)) .Values.keycloak.serviceAccount.name }}
-{{- else }}
-{{- default "default" .Values.keycloak.serviceAccount.name }}
-{{- end }}
-{{- end }}
-
-{{/*
-Create the name of the frontend service account to use for Web Client
-*/}}
-{{- define "studio.webClient.serviceAccountName" -}}
-{{- if .Values.webClient.serviceAccount.create }}
-{{- default (printf "%s-web-client" (include "studio.fullname" .)) .Values.webClient.serviceAccount.name }}
-{{- else }}
-{{- default "default" .Values.webClient.serviceAccount.name }}
-{{- end }}
-{{- end }}
 
 {{/*
 Return DNS policy depends on host network configuration
@@ -130,12 +101,12 @@ Return DNS policy depends on host network configuration
 {{- end }}
 
 {{/*
-Return annotations for deployment, combining global and per-deployment annotations for Backend
+Return annotations for deployment, combining global and per-deployment annotations for Studio App
 */}}
-{{- define "backend.deployment.annotations" -}}
+{{- define "app.deployment.annotations" -}}
 {{- $global := .Values.deploymentAnnotations | default dict | deepCopy }}
-{{- $additional := .Values.backend.annotations | default dict }}
-{{- $annotations := merge $global $additional -}}
+{{- $additional := .Values.app.annotations | default dict | deepCopy }}
+{{- $annotations := mergeOverwrite $additional $global -}}
 {{- if $annotations -}}
 annotations:
   {{- toYaml $annotations | nindent 2 }}
@@ -155,101 +126,42 @@ annotations:
 {{- end -}}
 {{- end }}
 
+
 {{/*
-Return annotations for deployment, combining global and per-deployment annotations for Keycloak
+Return annotations for ingress, combining global and per-service annotations for Studio App
 */}}
-{{- define "keycloak.deployment.annotations" -}}
-{{- $global := .Values.deploymentAnnotations | default dict | deepCopy }}
-{{- $additional := .Values.keycloak.annotations | default dict }}
-{{- $annotations := merge $global $additional -}}
+{{- define "app.ingress.annotations" -}}
+{{- $global := dig "ingressAnnotations" (dict) (.Values.global | default dict) | default dict | deepCopy }}
+{{- $additional := .Values.app.ingress.extraAnnotations | default dict | deepCopy }}
+{{- /* Component wins on key conflicts: global.ingressAnnotations is a baseline
+       applied to every ingress, per-ingress annotations are local exceptions. */ -}}
+{{- $annotations := merge $additional $global -}}
 {{- if $annotations -}}
 annotations:
   {{- toYaml $annotations | nindent 2 }}
 {{- end -}}
 {{- end }}
 
-{{/*
-Return annotations for deployment, combining global and per-deployment annotations for Web Client
-*/}}
-{{- define "webclient.deployment.annotations" -}}
-{{- $global := .Values.deploymentAnnotations | default dict | deepCopy }}
-{{- $additional := .Values.webClient.annotations | default dict }}
-{{- $annotations := merge $global $additional -}}
-{{- if $annotations -}}
-annotations:
-  {{- toYaml $annotations | nindent 2 }}
-{{- end -}}
-{{- end }}
 
 {{/*
-Return annotations for ingress, combining global and per-service annotations for Backend
+Return image repository with tag and image name for Studio App
 */}}
-{{- define "backend.ingress.annotations" -}}
-{{- $global := .Values.config.ingressAnnotations | default dict | deepCopy }}
-{{- $additional := .Values.backend.ingress.additionalAnnotations | default dict }}
-{{- $annotations := merge $global $additional -}}
-{{- if $annotations -}}
-annotations:
-  {{- toYaml $annotations | nindent 2 }}
-{{- end -}}
-{{- end }}
-
-{{/*
-Return annotations for ingress, along with per service annotations for Keycloak
-*/}}
-{{- define "keycloak.ingress.annotations" -}}
-{{- $global := .Values.config.ingressAnnotations | default dict | deepCopy }}
-{{- $additional := .Values.keycloak.ingress.additionalAnnotations | default dict }}
-{{- $annotations := merge $global $additional -}}
-{{- if $annotations -}}
-annotations:
-  {{- toYaml $annotations | nindent 2 }}
-{{- end -}}
-{{- end }}
-
-{{/*
-Return annotations for ingress, combining global and per-service annotations for Web Client
-*/}}
-{{- define "webclient.ingress.annotations" -}}
-{{- $global := .Values.config.ingressAnnotations | default dict | deepCopy }}
-{{- $additional := .Values.webClient.ingress.additionalAnnotations | default dict }}
-{{- $annotations := merge $global $additional -}}
-{{- if $annotations -}}
-annotations:
-  {{- toYaml $annotations | nindent 2 }}
-{{- end -}}
-{{- end }}
-
-{{/*
-Return image repository with tag and image name for Backend
-*/}}
-{{- define "studio.backend.image" -}}
+{{- define "studio.app.image" -}}
 {{- if hasSuffix "/" .Values.repository -}}
-"{{ .Values.repository }}{{ .Values.backend.image.name }}:{{ .Values.tag }}"
+"{{ .Values.repository }}{{ .Values.app.image.name }}:{{ .Values.tag | default .Chart.AppVersion }}"
 {{- else -}}
-"{{ .Values.repository }}/{{ .Values.backend.image.name }}:{{ .Values.tag }}"
+"{{ .Values.repository }}/{{ .Values.app.image.name }}:{{ .Values.tag | default .Chart.AppVersion }}"
 {{- end -}}
 {{- end -}}
 
 {{/*
-Return image repository with tag and image name for Backend migration
+Return image repository with tag and image name for Studio App migration
 */}}
 {{- define "studio.migration.image" -}}
 {{- if hasSuffix "/" .Values.repository -}}
-"{{ .Values.repository }}{{ .Values.backend.migration.image.name }}:{{ .Values.tag }}"
+"{{ .Values.repository }}{{ .Values.app.migration.image.name }}:{{ .Values.tag | default .Chart.AppVersion }}"
 {{- else -}}
-"{{ .Values.repository }}/{{ .Values.backend.migration.image.name }}:{{ .Values.tag }}"
-{{- end -}}
-{{- end -}}
-
-{{/*
-Return image repository with tag and image name for Web Client
-*/}}
-{{- define "studio.webClient.image" -}}
-{{- if hasSuffix "/" .Values.repository -}}
-"{{ .Values.repository }}{{ .Values.webClient.image.name }}:{{ .Values.tag }}"
-{{- else -}}
-"{{ .Values.repository }}/{{ .Values.webClient.image.name }}:{{ .Values.tag }}"
+"{{ .Values.repository }}/{{ .Values.app.migration.image.name }}:{{ .Values.tag | default .Chart.AppVersion }}"
 {{- end -}}
 {{- end -}}
 
@@ -258,74 +170,37 @@ Return image repository with tag and image name for Event Ingestion
 */}}
 {{- define "studio.eventIngestion.image" -}}
 {{- if hasSuffix "/" .Values.repository -}}
-"{{ .Values.repository }}{{ .Values.eventIngestion.image.name }}:{{ .Values.tag }}"
+"{{ .Values.repository }}{{ .Values.eventIngestion.image.name }}:{{ .Values.tag | default .Chart.AppVersion }}"
 {{- else -}}
-"{{ .Values.repository }}/{{ .Values.eventIngestion.image.name }}:{{ .Values.tag }}"
+"{{ .Values.repository }}/{{ .Values.eventIngestion.image.name }}:{{ .Values.tag | default .Chart.AppVersion }}"
 {{- end -}}
 {{- end -}}
 
-{{/*
-Return image repository with tag and image name for Keycloak
-*/}}
-{{- define "studio.keycloak.image" -}}
-{{- if hasSuffix "/" .Values.repository -}}
-"{{ .Values.repository }}{{ .Values.keycloak.image.name }}:{{ .Values.tag }}"
-{{- else -}}
-"{{ .Values.repository }}/{{ .Values.keycloak.image.name }}:{{ .Values.tag }}"
-{{- end -}}
-{{- end -}}
 
 {{/*
-Backend pod scheduling configuration
+Studio App pod scheduling configuration
 */}}
-{{- define "studio.backend.scheduling" -}}
+{{- define "studio.app.scheduling" -}}
 {{- if .Values.config.nodeSelector }}
 nodeSelector:
   {{- .Values.config.nodeSelector | toYaml | nindent 2 }}
-{{- else if .Values.backend.nodeSelector }}
+{{- else if .Values.app.nodeSelector }}
 nodeSelector:
-  {{- .Values.backend.nodeSelector | toYaml | nindent 2 }}
+  {{- .Values.app.nodeSelector | toYaml | nindent 2 }}
 {{- end }}
 {{- if .Values.config.affinity }}
 affinity:
   {{- .Values.config.affinity | toYaml | nindent 2 }}
-{{- else if .Values.backend.affinity }}
+{{- else if .Values.app.affinity }}
 affinity:
-  {{- .Values.backend.affinity | toYaml | nindent 2 }}
+  {{- .Values.app.affinity | toYaml | nindent 2 }}
 {{- end }}
 {{- if .Values.config.tolerations }}
 tolerations:
   {{- .Values.config.tolerations | toYaml | nindent 2 }}
-{{- else if .Values.backend.tolerations }}
+{{- else if .Values.app.tolerations }}
 tolerations:
-  {{- .Values.backend.tolerations | toYaml | nindent 2 }}
-{{- end }}
-{{- end }}
-
-{{/*
-Web Client pod scheduling configuration
-*/}}
-{{- define "studio.webClient.scheduling" -}}
-{{- if .Values.config.nodeSelector }}
-nodeSelector:
-  {{- .Values.config.nodeSelector | toYaml | nindent 2 }}
-{{- else if .Values.webClient.nodeSelector }}
-nodeSelector:
-  {{- .Values.webClient.nodeSelector | toYaml | nindent 2 }}
-{{- end }}
-{{- if .Values.config.affinity }}
-affinity:
-  {{- .Values.config.affinity | toYaml | nindent 2 }}
-{{- else if .Values.webClient.affinity }}
-affinity:
-  {{- .Values.webClient.affinity | toYaml | nindent 2 }}
-{{- end }}
-{{- if .Values.config.tolerations }}
-tolerations:
-  {{- .Values.config.tolerations | toYaml | nindent 2 }}
-{{- else if .Values.webClient.tolerations }}
-tolerations:
-  {{- .Values.webClient.tolerations | toYaml | nindent 2 }}
+  {{- .Values.app.tolerations | toYaml | nindent 2 }}
 {{- end }}
 {{- end }}
 
@@ -356,56 +231,326 @@ tolerations:
 {{- end }}
 {{- end }}
 
+
 {{/*
-Keycloak pod scheduling configuration
+Rasa Pro pod scheduling configuration: each rasaPro.* key wins, else the
+config.* default. Whole-key replacement, never merged.
 */}}
-{{- define "studio.keycloak.scheduling" -}}
-{{- if .Values.config.nodeSelector }}
+{{- define "studio.rasaPro.scheduling" -}}
+{{- with (.Values.rasaPro.nodeSelector | default .Values.config.nodeSelector) }}
 nodeSelector:
-  {{- .Values.config.nodeSelector | toYaml | nindent 2 }}
-{{- else if .Values.keycloak.nodeSelector }}
-nodeSelector:
-  {{- .Values.keycloak.nodeSelector | toYaml | nindent 2 }}
+  {{- toYaml . | nindent 2 }}
 {{- end }}
-{{- if .Values.config.affinity }}
+{{- with (.Values.rasaPro.affinity | default .Values.config.affinity) }}
 affinity:
-  {{- .Values.config.affinity | toYaml | nindent 2 }}
-{{- else if .Values.keycloak.affinity }}
-affinity:
-  {{- .Values.keycloak.affinity | toYaml | nindent 2 }}
+  {{- toYaml . | nindent 2 }}
 {{- end }}
-{{- if .Values.config.tolerations }}
+{{- with (.Values.rasaPro.tolerations | default .Values.config.tolerations) }}
 tolerations:
-  {{- .Values.config.tolerations | toYaml | nindent 2 }}
-{{- else if .Values.keycloak.tolerations }}
-tolerations:
-  {{- .Values.keycloak.tolerations | toYaml | nindent 2 }}
+  {{- toYaml . | nindent 2 }}
 {{- end }}
 {{- end }}
 
 {{/*
-Backend migration pod scheduling configuration
+Studio App migration pod scheduling configuration
 */}}
-{{- define "studio.backend.migration.scheduling" -}}
+{{- define "studio.app.migration.scheduling" -}}
 {{- if .Values.config.nodeSelector }}
 nodeSelector:
   {{- .Values.config.nodeSelector | toYaml | nindent 2 }}
-{{- else if .Values.backend.migration.nodeSelector }}
+{{- else if .Values.app.migration.nodeSelector }}
 nodeSelector:
-  {{- .Values.backend.migration.nodeSelector | toYaml | nindent 2 }}
+  {{- .Values.app.migration.nodeSelector | toYaml | nindent 2 }}
 {{- end }}
 {{- if .Values.config.affinity }}
 affinity:
   {{- .Values.config.affinity | toYaml | nindent 2 }}
-{{- else if .Values.backend.migration.affinity }}
+{{- else if .Values.app.migration.affinity }}
 affinity:
-  {{- .Values.backend.migration.affinity | toYaml | nindent 2 }}
+  {{- .Values.app.migration.affinity | toYaml | nindent 2 }}
 {{- end }}
 {{- if .Values.config.tolerations }}
 tolerations:
   {{- .Values.config.tolerations | toYaml | nindent 2 }}
-{{- else if .Values.backend.migration.tolerations }}
+{{- else if .Values.app.migration.tolerations }}
 tolerations:
-  {{- .Values.backend.migration.tolerations | toYaml | nindent 2 }}
+  {{- .Values.app.migration.tolerations | toYaml | nindent 2 }}
 {{- end }}
 {{- end }}
+
+{{/*
+Rasa Pro fullname: <studio.fullname>-rasa-pro
+*/}}
+{{- define "studio.rasaPro.fullname" -}}
+{{- printf "%s-rasa-pro" (include "studio.fullname" .) -}}
+{{- end -}}
+
+{{/*
+Selector labels for Rasa Pro
+*/}}
+{{- define "studio.rasaPro.selectorLabels" -}}
+{{ include "studio.selectorLabels" . }}
+app.kubernetes.io/component: rasa-pro
+{{- end -}}
+
+{{/*
+Name of the Rasa Pro service account
+*/}}
+{{- define "studio.rasaPro.serviceAccountName" -}}
+{{- if .Values.rasaPro.serviceAccount.name -}}
+{{- .Values.rasaPro.serviceAccount.name -}}
+{{- else if .Values.rasaPro.serviceAccount.create -}}
+{{- include "studio.rasaPro.fullname" . -}}
+{{- else -}}
+default
+{{- end -}}
+{{- end -}}
+
+{{/*
+Name of the Rasa Pro model-data PersistentVolumeClaim.
+Keep this name: a new one creates an empty claim and leaves the stored models behind.
+*/}}
+{{- define "studio.rasaPro.pvcName" -}}
+{{- printf "rasa-pro-data-pvc-%s" .Release.Namespace -}}
+{{- end -}}
+
+{{/*
+Resolve the Rasa Pro ingress host. Same precedence as the Studio App:
+global.ingressHost, else rasaPro.ingress.hostName, else empty.
+*/}}
+{{- define "studio.rasaPro.host" -}}
+{{- $globalHost := dig "ingressHost" "" (.Values.global | default dict) -}}
+{{- if $globalHost -}}
+{{- $globalHost -}}
+{{- else if .Values.rasaPro.ingress.hostName -}}
+{{- .Values.rasaPro.ingress.hostName -}}
+{{- end -}}
+{{- end -}}
+
+{{/*
+Rasa Pro public base URL (scheme + host). Callers append /modelservice or
+/builderservice, both fixed by the ingress.
+*/}}
+{{- define "studio.rasaPro.publicUrl" -}}
+{{- printf "%s://%s" .Values.config.connectionType (include "studio.rasaPro.host" .) -}}
+{{- end -}}
+
+{{/*
+Annotations for the Rasa Pro ingress. The component wins over
+global.ingressAnnotations on key conflicts, as for the Studio App.
+*/}}
+{{- define "studio.rasaPro.ingress.annotations" -}}
+{{- $global := dig "ingressAnnotations" (dict) (.Values.global | default dict) | default dict | deepCopy }}
+{{- $additional := .Values.rasaPro.ingress.extraAnnotations | default dict | deepCopy }}
+{{- $annotations := merge $additional $global -}}
+{{- if $annotations -}}
+annotations:
+  {{- toYaml $annotations | nindent 2 }}
+{{- end -}}
+{{- end }}
+
+{{/*
+Chart-owned Rasa Pro variables and the value that sets each. The single list
+behind both studio.rasaPro.env and studio.rasaPro.validate.
+*/}}
+{{- define "studio.rasaPro.ownedEnv" -}}
+{{- toYaml (list
+  (dict "name" "RASA_LICENSE" "path" "rasaPro.license" "value" .Values.rasaPro.license)
+  (dict "name" "OPENAI_API_KEY" "path" "rasaPro.openaiApiKey" "value" .Values.rasaPro.openaiApiKey)
+  (dict "name" "STUDIO_EVENTS_CLIENT_SECRET" "path" "app.previewEventsSecret" "value" .Values.app.previewEventsSecret)) -}}
+{{- end -}}
+
+{{/*
+Derived Rasa Pro variables. Unlike the owned ones, rasaPro.env may override
+each: a user entry with the same name replaces the chart's.
+*/}}
+{{- define "studio.rasaPro.derivedEnv" -}}
+- name: RASA_MODEL_SERVER_BASE_URL
+  value: {{ printf "%s/modelservice" (include "studio.rasaPro.publicUrl" .) | quote }}
+- name: CORS_ORIGINS
+  value: {{ include "studio.webClientUrl" . | quote }}
+- name: STUDIO_AUTH_URL
+  value: {{ printf "http://%s-app:%v" (include "studio.fullname" .) .Values.app.service.port | quote }}
+- name: STUDIO_TOKEN_ISSUER
+  value: {{ printf "%s/api/auth" (include "studio.webClientUrl" .) | quote }}
+{{- end -}}
+
+{{/*
+Chart-owned Rasa Pro environment, then derived variables rasaPro.env does not
+override, then rasaPro.env.
+*/}}
+{{- define "studio.rasaPro.env" -}}
+{{- range (include "studio.rasaPro.ownedEnv" . | fromYamlArray) }}
+- name: {{ .name }}
+  valueFrom:
+    secretKeyRef:
+      name: {{ .value.secretName | quote }}
+      key: {{ .value.secretKey | quote }}
+{{- end }}
+{{- $userNames := list }}
+{{- range (.Values.rasaPro.env | default list) }}
+{{- $userNames = append $userNames .name }}
+{{- end }}
+{{- range (include "studio.rasaPro.derivedEnv" . | fromYamlArray) }}
+{{- if not (has .name $userNames) }}
+- name: {{ .name }}
+  value: {{ .value | quote }}
+{{- end }}
+{{- end }}
+{{- with .Values.rasaPro.env }}
+{{ include "studio.envList" . }}
+{{- end }}
+{{- end -}}
+
+{{/*
+Validate rasaPro values. Every template that reads .Values.rasaPro includes
+this first, so a stale `rasa:` key or a missing `rasaPro` map fails with a
+readable message whichever template renders first. The replica and env checks
+only apply when rasaPro.enabled: the combined service is single-replica, and
+rasaPro.env must not re-declare a chart-owned variable (duplicate names break
+server-side apply and are ambiguous).
+*/}}
+{{- define "studio.rasaPro.validate" -}}
+{{- if hasKey .Values "rasa" -}}
+{{- fail "`rasa:` was replaced by `rasaPro:` in chart 3.0.0. Rasa Pro is now part of this chart, not a subchart. Move your settings using the key table in MIGRATION.md, \"Rasa Pro is part of this chart\"." -}}
+{{- end -}}
+{{- /* Helm drops a null key when coalescing, so `rasaPro: null` arrives as a missing key. */ -}}
+{{- if not (kindIs "map" .Values.rasaPro) -}}
+{{- fail "rasaPro must be a map. It is missing or null: do not set `rasaPro: null`, use `rasaPro.enabled: false` to turn Rasa Pro off" -}}
+{{- end -}}
+{{- if .Values.rasaPro.enabled -}}
+{{- $replicas := .Values.rasaPro.replicaCount -}}
+{{- if not (has (int $replicas) (list 0 1)) -}}
+{{- fail (printf "rasaPro.replicaCount is %v, must be 0 or 1. The combined builder service is single-replica (Recreate strategy, ReadWriteOnce volume)" $replicas) -}}
+{{- end -}}
+{{- $owned := include "studio.rasaPro.ownedEnv" . | fromYamlArray -}}
+{{- range (.Values.rasaPro.env | default list) -}}
+{{- $name := .name -}}
+{{- range $owned -}}
+{{- if eq .name $name -}}
+{{- fail (printf "rasaPro.env declares %s, which the chart sets itself. Set it with %s instead" $name .path) -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+
+{{/*
+app.env must not re-declare a secret the chart sets on the app: a duplicate
+name breaks server-side apply, and the app and Rasa Pro could read different
+STUDIO_EVENTS_CLIENT_SECRET values.
+*/}}
+{{- define "studio.app.validate" -}}
+{{- $owned := dict "STUDIO_ENCRYPTION_KEY" "app.encryptionKey" "STUDIO_EVENTS_CLIENT_SECRET" "app.previewEventsSecret" -}}
+{{- range (.Values.app.env | default list) -}}
+{{- $name := toString .name -}}
+{{- with get $owned $name -}}
+{{- fail (printf "app.env declares %s, which the chart sets itself. Set it with %s instead" $name .) -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+
+{{/*
+Validate values the chart cannot install without.
+
+Only covers what is visible at render time. Secret *contents* are not — a short
+AUTH_SECRET or an expired licence cannot be seen here, and a missing Secret key
+already blocks container start. What is checked is config that can produce a
+fully successful install with a broken release.
+*/}}
+{{- define "studio.requiredValues.validate" -}}
+{{- $db := .Values.config.database -}}
+{{- if and (ne ($db.useAwsIamAuth | toString) "true") (not $db.password) -}}
+{{- fail "config.database.password is required unless config.database.useAwsIamAuth is \"true\" — set config.database.password.secretName and .secretKey, or enable IAM auth" -}}
+{{- end -}}
+{{- end -}}
+
+{{/*
+Validate event-ingestion topology configuration.
+*/}}
+{{- define "studio.eventIngestion.validate" -}}
+{{- if hasKey .Values.eventIngestion "enabled" -}}
+{{- fail "eventIngestion.enabled was removed; use eventIngestion.mode: colocated|separate|disabled" -}}
+{{- end -}}
+{{- $mode := .Values.eventIngestion.mode | default "disabled" -}}
+{{- if not (has $mode (list "colocated" "separate" "disabled")) -}}
+{{- fail (printf "eventIngestion.mode must be one of colocated|separate|disabled, got %q" $mode) -}}
+{{- end -}}
+{{- $colocated := eq $mode "colocated" -}}
+{{- $separate := eq $mode "separate" -}}
+{{- if and $colocated $separate -}}
+{{- fail "invalid eventIngestion.mode: colocated and separate cannot both be active" -}}
+{{- end -}}
+{{- end -}}
+
+{{/*
+Return the event-ingestion mode.
+*/}}
+{{- define "studio.eventIngestion.mode" -}}
+{{- .Values.eventIngestion.mode | default "disabled" -}}
+{{- end -}}
+
+{{/*
+Report whether event ingestion is co-located with the Studio App.
+
+Each emits "true" or nothing, never the string "false". include returns a
+string and Go templates treat any non-empty string as true, so a helper
+returning "false" would make `{{ if include ... }}` fire in every mode. This
+shape matches the rest of both charts and lets the guard be written plainly.
+
+The chart's own event-ingestion templates inline
+`eq (include "studio.eventIngestion.mode" .) "separate"`, so these three are
+intentionally unreferenced here -- they exist so anyone extending the chart
+can branch on the mode without repeating the comparison.
+*/}}
+{{- define "studio.eventIngestion.isColocated" -}}
+{{- if eq (include "studio.eventIngestion.mode" .) "colocated" -}}
+true
+{{- end -}}
+{{- end -}}
+
+{{/*
+Report whether event ingestion runs in a separate deployment.
+*/}}
+{{- define "studio.eventIngestion.isSeparate" -}}
+{{- if eq (include "studio.eventIngestion.mode" .) "separate" -}}
+true
+{{- end -}}
+{{- end -}}
+
+{{/*
+Report whether event ingestion is disabled.
+*/}}
+{{- define "studio.eventIngestion.isDisabled" -}}
+{{- if eq (include "studio.eventIngestion.mode" .) "disabled" -}}
+true
+{{- end -}}
+{{- end -}}
+
+{{/*
+Resolve the Studio App ingress host.
+*/}}
+{{- define "studio.appHost" -}}
+{{- $globalHost := dig "ingressHost" "" (.Values.global | default dict) -}}
+{{- if $globalHost -}}
+{{- /* global.ingressHost means "one host for everything", so it wins: the
+       derived URLs must match the host actually served. */ -}}
+{{- $globalHost -}}
+{{- else if .Values.app.ingress.hostName -}}
+{{- .Values.app.ingress.hostName -}}
+{{- end -}}
+{{- end -}}
+
+
+{{/*
+Studio App external URL: the base of WEB_CLIENT_URL, API_URL,
+BETTER_AUTH_BASE_URL, STUDIO_TOKEN_ISSUER and CORS_ORIGINS. Each of them
+breaks with an empty host, so the render fails instead.
+*/}}
+{{- define "studio.webClientUrl" -}}
+{{- $host := include "studio.appHost" . -}}
+{{- if not $host -}}
+{{- fail "Set global.ingressHost or app.ingress.hostName to the host that browsers use for Studio. Better Auth, the Rasa Pro token issuer and the web client URLs are built from it" -}}
+{{- end -}}
+{{- printf "%s://%s" .Values.config.connectionType $host -}}
+{{- end -}}

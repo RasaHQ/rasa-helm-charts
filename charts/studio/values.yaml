@@ -904,10 +904,12 @@ rasaPro:
     annotations: {}
 
   ingress:
-    # -- Route `/modelservice` and `/builderservice` to Rasa Pro. From Rasa Pro
-    # 3.23.0rc1 the builder routes require a Studio-issued token; older images
-    # have no builder login check, so limit who can reach this host.
-    enabled: true
+    # -- Route `/modelservice` and `/builderservice` to Rasa Pro from outside the
+    # cluster. Off by default: Studio 2.0.0.dev14 and later reach Rasa Pro through
+    # the app's `/api/rasa` proxy and the in-cluster service. Turn it on only for
+    # direct access. From Rasa Pro 3.23.0rc1 the builder routes require a
+    # Studio-issued token; older images have no builder login check.
+    enabled: false
     # -- Ingress host. `global.ingressHost` wins when set. The model-service and
     # Copilot URLs are derived from the resolved host. Required while
     # `rasaPro.ingress.enabled` is true: the render fails with no host.

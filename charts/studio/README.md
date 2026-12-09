@@ -208,10 +208,10 @@ The ingress paths (`/modelservice` and `/builderservice`) are fixed by the chart
 
 Host resolution is two-level: `global.ingressHost` wins when set; otherwise
 each ingress uses its own host (`app.ingress.hostName`,
-`rasaPro.ingress.hostName`). The Rasa Pro ingress
-fails the render when it is enabled and no host resolves, because a hostless
-ingress would match every hostname and expose the builder routes, which have no
-login check. Set a host, or set `rasaPro.ingress.enabled=false`. The Studio app
+`rasaPro.ingress.hostName`). The Rasa Pro ingress is off by default
+(`rasaPro.ingress.enabled=false`): Studio reaches Rasa Pro in-cluster. When you
+enable it, the render fails if no host resolves, because a hostless ingress would
+match every hostname and expose the builder routes. The Studio app
 needs a host even with `app.ingress.enabled=false`: Better Auth, the Rasa Pro
 token issuer and the browser URLs are built from it, so the render fails
 without one.
@@ -308,7 +308,7 @@ When `rasaPro.enabled: true`, the chart configures Rasa Pro to:
 - Start the combined builder service, `python -m rasa.combined_builder_service`, on port `8000`
 - Read the license and OpenAI API key from `studio-secrets` (`rasaPro.license`, `rasaPro.openaiApiKey`)
 - Read `STUDIO_EVENTS_CLIENT_SECRET` from `app.previewEventsSecret`, the same key the app reads, so preview bots can send events to Studio
-- Expose the model server at `/modelservice` and the builder at `/builderservice` on the shared ingress host
+- Expose the model server at `/modelservice` and the builder at `/builderservice` on the ingress host, only when `rasaPro.ingress.enabled=true` (off by default)
 - Use `/modelservice/health` for the startup, liveness and readiness probes on port `8000`
 - Set `RASA_MODEL_SERVER_BASE_URL` and `CORS_ORIGINS` in the container env, derived from `config.connectionType`, the ingress host, and `/modelservice`
 - Set `STUDIO_AUTH_URL` (in-cluster Studio app service URL) the same way, so the model service can introspect Studio sessions for authentication
@@ -347,11 +347,11 @@ The builder routes (`/builderservice`) are what Copilot uses to create, train
 and evaluate agents. They are served by the same combined builder service as
 `/modelservice`.
 
-> **The builder routes have no login check yet.** Anyone who can reach the model
-> service host can read and change every agent through `/builderservice`, and
-> use the model key. The builder also trusts the user id the browser sends. This
-> holds until Rasa Pro adds service authentication. Until then, limit who can
-> reach the host (private ingress, allow-list, VPN).
+> **Builder authentication needs Rasa Pro 3.23.0rc1 or later.** From that
+> version the builder routes require a Studio-issued token. Older images that
+> ship the combined service (such as `3.23.0.dev3`) have no builder login check:
+> anyone who can reach `/builderservice` can read and change every agent. With
+> such an image, keep `rasaPro.ingress.enabled=false` (the default).
 
 - **Image.** The combined service needs a Rasa Pro image that contains
   `rasa.combined_builder_service`, and it must be the full image
@@ -366,9 +366,9 @@ and evaluate agents. They are served by the same combined builder service as
   container restart but not a pod replacement (such as a `helm upgrade`), so
   turn on `rasaPro.persistence` — see [Model Storage](#model-storage).
 - **Environment.** The builder has no settings of its own. It reads the licence
-  and model key the model service already has, and the browser calls it
-  directly, so the chart's `CORS_ORIGINS` applies to
-  it too. Keep `STUDIO_AUTH_URL` set: without it every protected model service
+  and model key the model service already has. The browser reaches it through
+  Studio's `/api/rasa/builder-service` proxy, or directly when the Rasa Pro
+  ingress is enabled; then the chart's `CORS_ORIGINS` applies to it too. Keep `STUDIO_AUTH_URL` set: without it every protected model service
   route answers 503, and Copilot cannot train or deploy.
 
 ### Rasa Pro Model Service Environment Variables
@@ -1130,7 +1130,7 @@ changes need work outside your values file.
 | rasaPro.image.repository | string | The combined service needs the full Rasa Pro image. The lite image does not ship the Copilot docs index yet. | `"europe-west3-docker.pkg.dev/rasa-releases/rasa-pro/rasa-pro"` |
 | rasaPro.image.tag | string | Rasa Pro image tag. | `"3.23.0rc1"` |
 | rasaPro.ingress.className | string | Ingress class. Falls back to `global.ingressClassName`. | `""` |
-| rasaPro.ingress.enabled | bool | Route `/modelservice` and `/builderservice` to Rasa Pro. From Rasa Pro 3.23.0rc1 the builder routes require a Studio-issued token; older images have no builder login check, so limit who can reach this host. | `true` |
+| rasaPro.ingress.enabled | bool | Route `/modelservice` and `/builderservice` to Rasa Pro from outside the cluster. Off by default: Studio 2.0.0.dev14 and later reach Rasa Pro through the app's `/api/rasa` proxy and the in-cluster service. Turn it on only for direct access. From Rasa Pro 3.23.0rc1 the builder routes require a Studio-issued token; older images have no builder login check. | `false` |
 | rasaPro.ingress.extraAnnotations | object | Annotations merged over `global.ingressAnnotations` (these win on conflict). | `{}` |
 | rasaPro.ingress.hostName | string | Ingress host. `global.ingressHost` wins when set. The model-service and Copilot URLs are derived from the resolved host. Required while `rasaPro.ingress.enabled` is true: the render fails with no host. | `""` |
 | rasaPro.ingress.labels | object |  | `{}` |

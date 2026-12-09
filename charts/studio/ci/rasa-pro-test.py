@@ -63,7 +63,7 @@ def web_client_config(docs):
 
 
 def test_objects_are_release_scoped():
-    r, docs = render()
+    r, docs = render("rasaPro.ingress.enabled=true")
     assert r.returncode == 0, r.stderr
     for kind in ("Deployment", "Service", "ServiceAccount", "Ingress"):
         assert find(docs, kind, NAME) is not None, f"no {kind} named {NAME}"
@@ -251,8 +251,14 @@ def test_public_urls():
     assert e["CORS_ORIGINS"]["value"] == "https://studio.example.com"
 
 
+def test_ingress_off_by_default():
+    r, docs = render()
+    assert r.returncode == 0, r.stderr
+    assert find(docs, "Ingress", NAME) is None, "Rasa Pro ingress rendered by default"
+
+
 def test_ingress_paths():
-    r, docs = render('rasaPro.ingress.hostName="models.example.com"')
+    r, docs = render("rasaPro.ingress.enabled=true", 'rasaPro.ingress.hostName="models.example.com"')
     assert r.returncode == 0, r.stderr
     ing = find(docs, "Ingress", NAME)
     paths = ing["spec"]["rules"][0]["http"]["paths"]
@@ -321,14 +327,15 @@ def test_unknown_rasa_pro_key_fails_schema():
 
 
 def test_ingress_without_host_fails():
-    r, _ = render('rasaPro.ingress.hostName=""')
+    r, _ = render("rasaPro.ingress.enabled=true", 'rasaPro.ingress.hostName=""')
     assert r.returncode != 0, "hostless Rasa Pro ingress rendered"
     assert "rasaPro.ingress.hostName" in r.stderr and "global.ingressHost" in r.stderr, r.stderr
     assert "no login check" in r.stderr, r.stderr
 
 
 def test_ingress_host_from_global():
-    r, docs = render('rasaPro.ingress.hostName=""', 'global.ingressHost="studio.example.com"')
+    r, docs = render("rasaPro.ingress.enabled=true", 'rasaPro.ingress.hostName=""',
+                     'global.ingressHost="studio.example.com"')
     assert r.returncode == 0, r.stderr
     assert find(docs, "Ingress", NAME)["spec"]["rules"][0]["host"] == "studio.example.com"
 
@@ -525,7 +532,7 @@ def policy_ports(policy):
 
 
 def test_netpol_covers_rasa_pro():
-    r, docs = render(*netpol_set())
+    r, docs = render(*netpol_set("rasaPro.ingress.enabled=true"))
     assert r.returncode == 0, r.stderr
     policies = [d for d in docs if d["kind"] == "NetworkPolicy" and selects(d, SELECTOR)]
     names = [d["metadata"]["name"] for d in policies]
@@ -538,7 +545,7 @@ def test_netpol_covers_rasa_pro():
 
 
 def test_netpol_rasa_pro_policies_select_component():
-    r, docs = render(*netpol_set())
+    r, docs = render(*netpol_set("rasaPro.ingress.enabled=true"))
     assert r.returncode == 0, r.stderr
     for suffix in ("rasa-pro-kubelet-access", "rasa-pro-allow-ingress"):
         d = find(docs, "NetworkPolicy", "r-studio-" + suffix)

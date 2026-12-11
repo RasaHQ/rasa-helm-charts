@@ -646,8 +646,6 @@ eventIngestion:
   #     value: "kafka.example.com:9092"
   #   - name: KAFKA_ENABLE_SSL
   #     value: "true"
-  #   - name: KAFKA_CUSTOM_SSL
-  #     value: "true"
   #   - name: KAFKA_CA_FILE
   #     value: "/certs/ca.pem"
   #   - name: KAFKA_KEY_FILE

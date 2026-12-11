@@ -103,6 +103,7 @@ spec:
             - name: BETTER_AUTH_BASE_URL
               value: {{ include "studio.webClientUrl" . | quote }}
             {{- include "studio.app.rasaPro.env" . | nindent 12 }}
+            {{- include "studio.app.telemetry.env" . | nindent 12 }}
             - name: STUDIO_ROLE
               value: "app"
             - name: ENABLE_EVENT_INGESTION

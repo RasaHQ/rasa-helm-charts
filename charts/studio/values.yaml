@@ -198,6 +198,19 @@ app:
   # three. All three or none; a partial block is rejected by the schema.
   github: {}
 
+  # -- Segment product telemetry on the Studio App. Rendered as
+  # `STUDIO_TELEMETRY_ENABLED` and `STUDIO_USER_ID_TELEMETRY_ENABLED`, so they
+  # survive a custom `app.env` list. An `app.env` entry with the same name wins.
+  telemetry:
+    # -- Master switch for Segment product telemetry. The published image
+    # includes the write key. Set to `false` to opt out.
+    enabled: true
+    # -- When telemetry is enabled, attribute events to the real user id. Set to
+    # `false` for deployments that must not send real user ids (for example a
+    # bank or a works-council requirement); events then use a shared constant
+    # identity.
+    userIdEnabled: true
+
   # -- Extra environment variables for the Studio App container,
   # in native Kubernetes EnvVar format (name + value or valueFrom).
   # NOTE: a user-supplied list REPLACES this default list wholesale (Helm does not
@@ -224,17 +237,6 @@ app:
     # cleanup job ("minute hour day-of-month month day-of-week").
     - name: DELETE_CONVERSATIONS_CRON_EXPRESSION
       value: "0 * * * *"
-    # STUDIO_TELEMETRY_ENABLED: master switch for Segment product telemetry.
-    # On by default; the published image includes the write key. Set to "false"
-    # to opt out.
-    - name: STUDIO_TELEMETRY_ENABLED
-      value: "true"
-    # STUDIO_USER_ID_TELEMETRY_ENABLED: when telemetry is enabled, controls whether
-    # events attribute a real per-user id. Default "true". Set to "false" for
-    # deployments that must disable per-user attribution (e.g. works-council /
-    # banking requirements); events then use a shared constant identity instead.
-    - name: STUDIO_USER_ID_TELEMETRY_ENABLED
-      value: "true"
 
   # -- Additional environment variables from ConfigMap or Secret.
   # These will be mounted as environment variables in the container.

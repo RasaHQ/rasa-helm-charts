@@ -347,6 +347,19 @@
           },
           "additionalProperties": false
         },
+        "telemetry": {
+          "description": "Segment product telemetry on the Studio App, rendered as STUDIO_TELEMETRY_ENABLED and STUDIO_USER_ID_TELEMETRY_ENABLED. An app.env entry with the same name wins.",
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "userIdEnabled": {
+              "type": "boolean"
+            }
+          },
+          "additionalProperties": false
+        },
         "github": {
           "description": "Optional GitHub App credentials letting Studio connect projects to GitHub repositories. All three keys must be set together, or the block left empty.",
           "type": "object",

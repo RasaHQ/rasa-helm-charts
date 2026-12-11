@@ -615,6 +615,26 @@ def test_netpol_ingress_off_drops_8000_from_allow_ingress():
         assert 8000 not in policy_ports(d), d["metadata"]["name"]
 
 
+def test_app_and_migration_carry_no_unread_variables():
+    # Studio reads none of these, so a value set here would look like a setting and do nothing.
+    r, docs = render()
+    assert r.returncode == 0, r.stderr
+    assert not app_env_entries(docs, "API_URL")
+    migration = find(docs, "Job", "r-studio-app-migration")
+    assert not {"DB_SSL", "DB_REJECT_UNAUTHORIZED"} & set(env(migration))
+
+
+def test_kafka_client_id_is_set_only_when_given():
+    # Unset, Studio's own default applies, so the chart keeps no copy of it.
+    for mode, name in (("colocated", "r-studio-app"), ("separate", "r-studio-app-ingestion")):
+        r, docs = render(f'eventIngestion.mode="{mode}"')
+        assert r.returncode == 0, r.stderr
+        assert "KAFKA_CLIENT_ID" not in env(find(docs, "Deployment", name)), (mode, name)
+        r, docs = render(f'eventIngestion.mode="{mode}"', 'eventIngestion.kafkaClientId="studio-prod"')
+        assert r.returncode == 0, r.stderr
+        assert env(find(docs, "Deployment", name))["KAFKA_CLIENT_ID"]["value"] == "studio-prod", (mode, name)
+
+
 if __name__ == "__main__":
     failed = 0
     for name, fn in list(globals().items()):

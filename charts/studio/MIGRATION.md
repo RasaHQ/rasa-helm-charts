@@ -137,6 +137,7 @@ dropped. The exceptions are `eventIngestion.enabled` and the top-level `rasa` ke
 | `app.ingress.additionalAnnotations` | `app.ingress.extraAnnotations` |
 | `rasa.*` | `rasaPro.*` — **rejected at render time**, see [Rasa Pro is part of this chart](#rasa-pro-is-part-of-this-chart) |
 | `keycloak`, `config.keycloak`, `config.database.keycloakDatabaseName` | removed |
+| `config.database.preferSSL`, `config.database.rejectUnauthorized` | removed. Studio 2 did not read the `DB_SSL` and `DB_REJECT_UNAUTHORIZED` variables that the migration Job got from them. Set `sslmode` in `config.database.queryParams` |
 
 Nulling a top-level block to disable it no longer works: `config`, `app`,
 `global`, `networkPolicy` and `eventIngestion` are `required` in

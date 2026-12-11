@@ -92,12 +92,6 @@ config:
     # These parameters are used to configure the database connection.
     # Example: "sslmode=require&connect_timeout=30"
     queryParams: ""
-    # -- Set to true if you want to use SSL for database connection.
-    # When enabled, Studio will attempt to establish an encrypted connection to the database.
-    preferSSL: "true"
-    # -- If true, the server will reject database connections which are not present in the list of supplied CAs.
-    # This provides additional security by ensuring only trusted certificates are accepted.
-    rejectUnauthorized: ""
     # -- Set to true if you want to use AWS IAM authentication for the database.
     useAwsIamAuth: ""
     # -- The AWS region for the database. Needed if you want to use AWS IAM authentication for the database.

@@ -83,10 +83,6 @@ spec:
           {{- include "studio.database.env" . | nindent 10 }}
           - name: STUDIO_ROLE
             value: "migration"
-          - name: DB_SSL
-            value: {{ .Values.config.database.preferSSL | quote }}
-          - name: DB_REJECT_UNAUTHORIZED
-            value: {{ .Values.config.database.rejectUnauthorized | quote }}
           {{- with .Values.app.migration.env }}
           {{- include "studio.envList" . | nindent 10 }}
           {{- end }}

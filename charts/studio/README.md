@@ -2,7 +2,7 @@
 
 A Rasa Studio Helm chart for Kubernetes
 
-![Version: 3.0.0-rc.85](https://img.shields.io/badge/Version-3.0.0--rc.85-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square)
+![Version: 3.0.0-rc.86](https://img.shields.io/badge/Version-3.0.0--rc.86-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square)
 
 ## Architecture
 
@@ -70,7 +70,7 @@ You can install the chart from either the OCI registry or the GitHub Helm reposi
 To install the chart with the release name `my-release`:
 
 ```console
-$ helm install my-release oci://europe-west3-docker.pkg.dev/rasa-releases/helm-charts/studio --version 3.0.0-rc.85
+$ helm install my-release oci://europe-west3-docker.pkg.dev/rasa-releases/helm-charts/studio --version 3.0.0-rc.86
 ```
 
 ### Option 2: Install from GitHub Helm Repository
@@ -85,7 +85,7 @@ $ helm repo update
 Then install the chart:
 
 ```console
-$ helm install my-release rasa/studio --version 3.0.0-rc.85
+$ helm install my-release rasa/studio --version 3.0.0-rc.86
 ```
 
 ## Quick Start
@@ -137,13 +137,13 @@ You can pull the chart from either source:
 ### From OCI Registry:
 
 ```console
-$ helm pull oci://europe-west3-docker.pkg.dev/rasa-releases/helm-charts/studio --version 3.0.0-rc.85
+$ helm pull oci://europe-west3-docker.pkg.dev/rasa-releases/helm-charts/studio --version 3.0.0-rc.86
 ```
 
 ### From GitHub Helm Repository:
 
 ```console
-$ helm pull rasa/studio --version 3.0.0-rc.85
+$ helm pull rasa/studio --version 3.0.0-rc.86
 ```
 
 ## General Configuration
@@ -412,8 +412,6 @@ The following environment variables control how Studio App polls and manages the
 
 | Variable | Description | Default |
 |----------|-------------|---------|
-| `TRAINING_POLLING_INTERVAL_MS` | Interval (ms) at which Studio App polls the model service for training status updates | `1000` |
-| `MODEL_POLLING_INTERVAL_MS` | Interval (ms) at which Studio App polls the model service for model status updates | `2000` |
 | `MODEL_INACTIVE_AFTER_MS` | Time (ms) after which an unused model is marked as inactive | `3600000` (1 hour) |
 
 Example:
@@ -421,10 +419,6 @@ Example:
 ```yaml
 app:
   env:
-    - name: TRAINING_POLLING_INTERVAL_MS
-      value: "10000"
-    - name: MODEL_POLLING_INTERVAL_MS
-      value: "60000"
     - name: MODEL_INACTIVE_AFTER_MS
       value: "600000"
 ```
@@ -734,7 +728,7 @@ tries per batch including the first) and `AI_TAGGING_LIVE_MAX_WAIT_SECONDS`
 
 `config.connectionType` sets the URL **scheme** (`http` or `https`) for all externally visible URLs the chart derives from the ingress host:
 
-- app `API_URL`, `BETTER_AUTH_BASE_URL`, and `WEB_CLIENT_URL`
+- app `BETTER_AUTH_BASE_URL` and `WEB_CLIENT_URL`
 - the app-served web client's `API_ENDPOINT`
 - the model service `RASA_MODEL_SERVER_BASE_URL`
 - `CORS_ORIGINS`
@@ -813,12 +807,11 @@ eventIngestion:
   env:
     - name: KAFKA_ENABLE_SSL
       value: "true"
-    - name: KAFKA_CUSTOM_SSL
-      value: "true"
     - name: KAFKA_REJECT_UNAUTHORIZED
       value: "true"
     # Mount custom certificates via eventIngestion.volumes / eventIngestion.volumeMounts
-    # then reference the paths below:
+    # then reference the paths below. A certificate file turns TLS on by itself,
+    # and the connection then uses the files in place of the system's trusted certificates:
     - name: KAFKA_CA_FILE
       value: "/etc/ssl/kafka/ca.crt"
     - name: KAFKA_CERT_FILE
@@ -1048,17 +1041,15 @@ changes need work outside your values file.
 | app.webClient | object | Browser runtime config for the unified app (no separate web-client Deployment). config.js is mounted into the app pod at /usr/src/app/webclient/config.js. | `{"config":{}}` |
 | app.webClient.config | object | Feeds browser window.* globals rendered into the config.js ConfigMap mounted at /usr/src/app/webclient/config.js on the app pod. Plain scalar map (KEY: "value") — these are NOT container environment variables and cannot reference secrets (ConfigMap only). Used for feature flags (FEATURE_FLAG_*), RASA_PRO_ENABLED (overrides the flag that turns on the Rasa Pro features), CURRENT_VERSION_NUMBER, etc. | `{}` |
 | config.affinity | object | Pod affinity and anti-affinity rules for all deployments. These settings can be overridden by component-specific configurations. | `{}` |
-| config.connectionType | string | Define the URL scheme (`http` or `https`) for externally derived URLs (ingress-based API_URL, WEB_CLIENT_URL, web client API_ENDPOINT, model-service public URLs, CORS_ORIGINS, etc.). Valid values: "http" or "https". Does not change in-cluster http:// service-to-service calls. Set "http" only when nothing in front of Studio terminates TLS (kind, local, internal http). | `"https"` |
-| config.database | object | The postgres database instance details for Studio to connect to. This section configures the database connection parameters for Studio. | `{"awsRegion":"","databaseName":"studio","host":null,"iamDbUsername":"","password":{"secretKey":"DATABASE_PASSWORD","secretName":"studio-secrets"},"port":"5432","preferSSL":"true","queryParams":"","rejectUnauthorized":"","useAwsIamAuth":"","username":""}` |
+| config.connectionType | string | Define the URL scheme (`http` or `https`) for externally derived URLs (ingress-based WEB_CLIENT_URL, web client API_ENDPOINT, model-service public URLs, CORS_ORIGINS, etc.). Valid values: "http" or "https". Does not change in-cluster http:// service-to-service calls. Set "http" only when nothing in front of Studio terminates TLS (kind, local, internal http). | `"https"` |
+| config.database | object | The postgres database instance details for Studio to connect to. This section configures the database connection parameters for Studio. | `{"awsRegion":"","databaseName":"studio","host":null,"iamDbUsername":"","password":{"secretKey":"DATABASE_PASSWORD","secretName":"studio-secrets"},"port":"5432","queryParams":"","useAwsIamAuth":"","username":""}` |
 | config.database.awsRegion | string | The AWS region for the database. Needed if you want to use AWS IAM authentication for the database. | `""` |
 | config.database.databaseName | string | The database name for Studio app services. This is used by Studio to store its data. Can be specified as a plain string value or as a secret reference. Plain value example: databaseName: "studio" Secret reference example: databaseName:   secretName: "my-secret"   secretKey: "DB_NAME" | `"studio"` |
 | config.database.host | string | The database host name or IP address where PostgreSQL is running. No default: you must set this. An unset or empty value is rejected by the schema at install time. Can be a plain string or a secret reference. Plain value example: host: "postgres.example.com" Secret reference example: host:   secretName: "my-secret"   secretKey: "DB_HOST" | `nil` |
 | config.database.iamDbUsername | string | The IAM database username for the database. Needed if you want to use AWS IAM authentication for the database. | `""` |
 | config.database.password | object | The database password configuration. This references a Kubernetes secret containing the database password. | `{"secretKey":"DATABASE_PASSWORD","secretName":"studio-secrets"}` |
 | config.database.port | string | The database port number for PostgreSQL. Default PostgreSQL port is 5432 | `"5432"` |
-| config.database.preferSSL | string | Set to true if you want to use SSL for database connection. When enabled, Studio will attempt to establish an encrypted connection to the database. | `"true"` |
 | config.database.queryParams | string | The database connection URL query parameters. These parameters are used to configure the database connection. Example: "sslmode=require&connect_timeout=30" | `""` |
-| config.database.rejectUnauthorized | string | If true, the server will reject database connections which are not present in the list of supplied CAs. This provides additional security by ensuring only trusted certificates are accepted. | `""` |
 | config.database.useAwsIamAuth | string | Set to true if you want to use AWS IAM authentication for the database. | `""` |
 | config.database.username | string | The database username for Studio to connect with. This user should have appropriate permissions on the database. Can be specified as a plain string value or as a secret reference. Plain value example: username: "studio" Secret reference example: username:   secretName: "my-secret"   secretKey: "DB_USERNAME" | `""` |
 | config.nodeSelector | object | Common pod scheduling configuration for all deployments. These settings can be overridden by component-specific configurations. Not possible to combine with component-specific configurations for each scheduling option. | `{}` |

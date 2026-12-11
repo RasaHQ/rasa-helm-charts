@@ -413,8 +413,6 @@ The following environment variables control how Studio App polls and manages the
 
 | Variable | Description | Default |
 |----------|-------------|---------|
-| `TRAINING_POLLING_INTERVAL_MS` | Interval (ms) at which Studio App polls the model service for training status updates | `1000` |
-| `MODEL_POLLING_INTERVAL_MS` | Interval (ms) at which Studio App polls the model service for model status updates | `2000` |
 | `MODEL_INACTIVE_AFTER_MS` | Time (ms) after which an unused model is marked as inactive | `3600000` (1 hour) |
 
 Example:
@@ -422,10 +420,6 @@ Example:
 ```yaml
 app:
   env:
-    - name: TRAINING_POLLING_INTERVAL_MS
-      value: "10000"
-    - name: MODEL_POLLING_INTERVAL_MS
-      value: "60000"
     - name: MODEL_INACTIVE_AFTER_MS
       value: "600000"
 ```
@@ -735,7 +729,7 @@ tries per batch including the first) and `AI_TAGGING_LIVE_MAX_WAIT_SECONDS`
 
 `config.connectionType` sets the URL **scheme** (`http` or `https`) for all externally visible URLs the chart derives from the ingress host:
 
-- app `API_URL`, `BETTER_AUTH_BASE_URL`, and `WEB_CLIENT_URL`
+- app `BETTER_AUTH_BASE_URL` and `WEB_CLIENT_URL`
 - the app-served web client's `API_ENDPOINT`
 - the model service `RASA_MODEL_SERVER_BASE_URL`
 - `CORS_ORIGINS`
@@ -814,12 +808,11 @@ eventIngestion:
   env:
     - name: KAFKA_ENABLE_SSL
       value: "true"
-    - name: KAFKA_CUSTOM_SSL
-      value: "true"
     - name: KAFKA_REJECT_UNAUTHORIZED
       value: "true"
     # Mount custom certificates via eventIngestion.volumes / eventIngestion.volumeMounts
-    # then reference the paths below:
+    # then reference the paths below. A certificate file turns TLS on by itself,
+    # and the connection then uses the files in place of the system's trusted certificates:
     - name: KAFKA_CA_FILE
       value: "/etc/ssl/kafka/ca.crt"
     - name: KAFKA_CERT_FILE

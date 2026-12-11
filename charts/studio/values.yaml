@@ -44,7 +44,7 @@ global:
 
 config:
   # -- Define the URL scheme (`http` or `https`) for externally derived URLs
-  # (ingress-based API_URL, WEB_CLIENT_URL, web client API_ENDPOINT, model-service
+  # (ingress-based WEB_CLIENT_URL, web client API_ENDPOINT, model-service
   # public URLs, CORS_ORIGINS, etc.). Valid values: "http" or "https".
   # Does not change in-cluster http:// service-to-service calls. Set "http" only
   # when nothing in front of Studio terminates TLS (kind, local, internal http).
@@ -92,12 +92,6 @@ config:
     # These parameters are used to configure the database connection.
     # Example: "sslmode=require&connect_timeout=30"
     queryParams: ""
-    # -- Set to true if you want to use SSL for database connection.
-    # When enabled, Studio will attempt to establish an encrypted connection to the database.
-    preferSSL: "true"
-    # -- If true, the server will reject database connections which are not present in the list of supplied CAs.
-    # This provides additional security by ensuring only trusted certificates are accepted.
-    rejectUnauthorized: ""
     # -- Set to true if you want to use AWS IAM authentication for the database.
     useAwsIamAuth: ""
     # -- The AWS region for the database. Needed if you want to use AWS IAM authentication for the database.
@@ -651,8 +645,6 @@ eventIngestion:
   #   - name: KAFKA_BROKER_ADDRESS      # required for ingestion
   #     value: "kafka.example.com:9092"
   #   - name: KAFKA_ENABLE_SSL
-  #     value: "true"
-  #   - name: KAFKA_CUSTOM_SSL
   #     value: "true"
   #   - name: KAFKA_CA_FILE
   #     value: "/certs/ca.pem"

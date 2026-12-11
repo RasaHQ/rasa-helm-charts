@@ -489,7 +489,7 @@ def test_connection_type_defaults_to_https():
         assert r.returncode == 0, r.stderr
         app = env(find(docs, "Deployment", "r-studio-app"))
         rasa = env(rasa_deployment(docs))
-        for name in ("WEB_CLIENT_URL", "API_URL", "BETTER_AUTH_BASE_URL"):
+        for name in ("WEB_CLIENT_URL", "BETTER_AUTH_BASE_URL"):
             assert app[name]["value"].startswith(f"{scheme}://"), (name, app[name])
         assert rasa["RASA_MODEL_SERVER_BASE_URL"]["value"].startswith(f"{scheme}://")
         assert f'window.API_ENDPOINT = "{scheme}://' in web_client_config(docs)
@@ -613,6 +613,26 @@ def test_netpol_ingress_off_drops_8000_from_allow_ingress():
     assert allow, "studio allow-ingress policy missing"
     for d in allow:
         assert 8000 not in policy_ports(d), d["metadata"]["name"]
+
+
+def test_app_and_migration_carry_no_unread_variables():
+    # Studio reads none of these, so a value set here would look like a setting and do nothing.
+    r, docs = render()
+    assert r.returncode == 0, r.stderr
+    assert not app_env_entries(docs, "API_URL")
+    migration = find(docs, "Job", "r-studio-app-migration")
+    assert not {"DB_SSL", "DB_REJECT_UNAUTHORIZED"} & set(env(migration))
+
+
+def test_kafka_client_id_is_set_only_when_given():
+    # Unset, Studio's own default applies, so the chart keeps no copy of it.
+    for mode, name in (("colocated", "r-studio-app"), ("separate", "r-studio-app-ingestion")):
+        r, docs = render(f'eventIngestion.mode="{mode}"')
+        assert r.returncode == 0, r.stderr
+        assert "KAFKA_CLIENT_ID" not in env(find(docs, "Deployment", name)), (mode, name)
+        r, docs = render(f'eventIngestion.mode="{mode}"', 'eventIngestion.kafkaClientId="studio-prod"')
+        assert r.returncode == 0, r.stderr
+        assert env(find(docs, "Deployment", name))["KAFKA_CLIENT_ID"]["value"] == "studio-prod", (mode, name)
 
 
 if __name__ == "__main__":

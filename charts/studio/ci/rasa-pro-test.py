@@ -489,7 +489,7 @@ def test_connection_type_defaults_to_https():
         assert r.returncode == 0, r.stderr
         app = env(find(docs, "Deployment", "r-studio-app"))
         rasa = env(rasa_deployment(docs))
-        for name in ("WEB_CLIENT_URL", "API_URL", "BETTER_AUTH_BASE_URL"):
+        for name in ("WEB_CLIENT_URL", "BETTER_AUTH_BASE_URL"):
             assert app[name]["value"].startswith(f"{scheme}://"), (name, app[name])
         assert rasa["RASA_MODEL_SERVER_BASE_URL"]["value"].startswith(f"{scheme}://")
         assert f'window.API_ENDPOINT = "{scheme}://' in web_client_config(docs)

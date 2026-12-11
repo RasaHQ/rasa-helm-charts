@@ -44,7 +44,7 @@ global:
 
 config:
   # -- Define the URL scheme (`http` or `https`) for externally derived URLs
-  # (ingress-based API_URL, WEB_CLIENT_URL, web client API_ENDPOINT, model-service
+  # (ingress-based WEB_CLIENT_URL, web client API_ENDPOINT, model-service
   # public URLs, CORS_ORIGINS, etc.). Valid values: "http" or "https".
   # Does not change in-cluster http:// service-to-service calls. Set "http" only
   # when nothing in front of Studio terminates TLS (kind, local, internal http).

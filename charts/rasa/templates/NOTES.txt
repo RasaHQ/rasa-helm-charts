@@ -85,9 +85,10 @@ whole 3.0.0 block there buried the access instructions above it.
 Official Rasa Pro images, none of which warrant the custom-image warning.
 Docker Hub is what the public docs point people at, in both the short and the
 fully-qualified form, so warning there would tell a user following our own
-documentation that they are running something unofficial.
+documentation that they are running something unofficial. The ECR repository
+is the AWS Marketplace mirror of the same image (values.marketplace.yaml).
 */}}
-{{- $officialRepos := list "europe-west3-docker.pkg.dev/rasa-releases/rasa-pro/rasa-pro" "rasa/rasa-pro" "docker.io/rasa/rasa-pro" "index.docker.io/rasa/rasa-pro" }}
+{{- $officialRepos := list "europe-west3-docker.pkg.dev/rasa-releases/rasa-pro/rasa-pro" "rasa/rasa-pro" "docker.io/rasa/rasa-pro" "index.docker.io/rasa/rasa-pro" "709825985650.dkr.ecr.us-east-1.amazonaws.com/rasa/rasa-pro-marketplace" }}
 {{- if and .Values.containerSecurityContext.enabled .Values.containerSecurityContext.runAsNonRoot (not (has .Values.image.repository $officialRepos)) }}
 
    WARNING: custom image with runAsNonRoot: true.

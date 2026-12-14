@@ -20,34 +20,19 @@ By installing and using this software, you agree to be bound by the terms and co
 Only on upgrade. A fresh install has nothing to migrate, and printing the
 whole block there buried the access instructions above it.
 */}}
-2. Upgrading from 2.x? Four things need action outside your values file:
+2. Just upgraded from 2.x? Helm has removed the old 2.x objects. Still to do:
 
-   a) Delete the orphaned resources from the old topology:
-        kubectl delete deployment,svc,ingress,sa,hpa -l app.kubernetes.io/component=studio-backend -n {{ .Release.Namespace }}
-        kubectl delete deployment,svc,ingress,sa -l app.kubernetes.io/component=studio-web-client -n {{ .Release.Namespace }}
-        kubectl delete deployment,sa,hpa -l app.kubernetes.io/component=studio-event-ingestion -n {{ .Release.Namespace }}
-      Also remove old jobs/sa named *-database-migration or *-db-migration.
-{{- if .Values.rasaPro.enabled }}
+   a) Keycloak is gone; Better Auth serves login at /api/auth/*. Confirm your
+      users exist in Better Auth BEFORE you drop the Keycloak database, then
+      remove the KEYCLOAK_* keys from studio-secrets.
 
-   b) Delete the old `rasapro` Ingress BEFORE `helm upgrade`. Every Rasa Pro
-      object was renamed, so Helm removes the old Deployment itself, but the new
-      {{ include "studio.rasaPro.fullname" . }} Ingress claims the same host and paths while the old one
-      still exists, and the ingress-nginx admission webhook rejects the upgrade:
-        kubectl delete ingress rasapro -n {{ .Release.Namespace }}
-{{- end }}
+   b) Helm does not track hook objects. Delete a {{ include "studio.fullname" . }}-database-migration
+      Job or a {{ include "studio.fullname" . }}-db-migration ServiceAccount if one is left.
 
-   c) Keycloak is gone. Better Auth serves login at /api/auth/*. Confirm your
-      users exist in Better Auth BEFORE dropping the Keycloak database, then
-      drop the unused KEYCLOAK_* keys from studio-secrets. If any Keycloak
-      objects survive:
-        kubectl delete deployment,svc,ingress,sa,networkpolicy -l app.kubernetes.io/component=studio-keycloak -n {{ .Release.Namespace }}
-
-   d) Old values keys are IGNORED, not rejected, so anything left under them is
+   c) Old values keys are IGNORED, not rejected, so anything left under them is
       silently dropped: backend (now app), webClient (now app.webClient),
       keycloak, config.keycloak, config.database.keycloakDatabaseName, and
-      additional* (now extra*): additionalDeploymentLabels,
-      additionalContainers, additionalAnnotations. The old rasa: block is
-      rejected (now rasaPro:), see MIGRATION.md.
+      additional* (now extra*).
 
    Full migration guide, including every removed and renamed key:
    https://github.com/RasaHQ/rasa-helm-charts/blob/main/charts/studio/MIGRATION.md

@@ -1,133 +1,170 @@
-# Migration guide — Rasa Studio Helm chart
+# Upgrading the Rasa Studio chart to 3.0.0
 
-Upgrade notes for breaking chart releases. For everything else see
-[README.md](README.md).
+Chart 3.0.0 replaces the `backend`, `web-client` and `event-ingestion`
+Deployments with one `app` Deployment on the unified `studio` image, replaces
+Keycloak with Better Auth at `/api/auth/*`, and renders Rasa Pro itself under the
+`rasaPro` key instead of as a subchart. Read this page before you run
+`helm upgrade` on a 2.x release. For everything else, see [README.md](README.md).
 
-## Upgrading to 3.0.0
+## Before you start
 
-Chart 3.0.0 is a hard break. It collapses the three-Deployment topology
-(`backend`, `web-client`, `event-ingestion`) into a single `app` Deployment
-running the unified `studio` image, replaces bundled Keycloak with Better Auth
-served at `/api/auth/*`, and renders Rasa Pro as part of this chart instead of
-as a subchart. It **requires Studio ≥ 2.0.0**.
+- **Kubernetes 1.31 or later.** On an older cluster `helm upgrade` refuses to
+  run. Upgrade the cluster first, or stay on chart 2.x. The supported Helm
+  versions are listed under [Prerequisites](README.md#prerequisites).
+- **Studio 2.0.0 or later.** The chart runs the unified `studio` image, and its
+  tag follows the chart's `appVersion` unless you set `tag`.
+- **Back up the Studio database.** The upgrade runs schema migrations, and
+  `helm rollback` does not undo them.
+- **Plan a short downtime.** Step 6 deletes the old Ingresses. Studio is
+  unreachable until the new `app` pod is Ready.
 
-**Check your cluster version first.** 3.0.0 raises the chart's floor to
-Kubernetes **1.31**, up from the 1.23 that 2.x enforced. On an older cluster `helm upgrade` refuses to run and
-nothing below this line applies: upgrade the cluster, or stay on 2.x.
+## Steps
 
-Five things need work **outside** your values file. Everything else is a values
-edit or a changed default.
+Do steps 1 to 5 in your values file and Secrets first. Step 6 is the upgrade
+itself, and step 7 is cleanup afterwards.
 
-### 1. Delete the old topology — Helm will not
+In the commands below, `<fullname>` is `<release>-studio`, or just `<release>`
+when the release name already contains `studio`.
 
-Helm only removes resources it still renders. The `backend`, `web-client` and
-standalone `event-ingestion` objects are gone from the chart, so they survive
-the upgrade and keep serving traffic from the old image.
+### 1. Add three keys to `studio-secrets`
 
-```console
-kubectl delete deployment,svc,ingress,sa,hpa -l app.kubernetes.io/component=studio-backend -n my-namespace
-kubectl delete deployment,svc,ingress,sa -l app.kubernetes.io/component=studio-web-client -n my-namespace
-kubectl delete deployment,sa,hpa -l app.kubernetes.io/component=studio-event-ingestion -n my-namespace
-```
-
-Also remove old Jobs and ServiceAccounts named `*-database-migration` or
-`*-db-migration`.
-
-### 2. Delete the old Rasa Pro Ingress before `helm upgrade`
-
-Applies with Rasa Pro enabled, which is the default. Every Rasa Pro object is
-renamed (see [Rasa Pro is part of this chart](#rasa-pro-is-part-of-this-chart)),
-so Helm removes the old `rasapro` Deployment, Service and ServiceAccount itself.
-The Ingress is the exception that bites: the new `<fullname>-rasa-pro` Ingress
-claims the same host and paths while the old one still exists, and the
-ingress-nginx admission webhook rejects the upgrade.
+The app and Rasa Pro pods do not start without them:
 
 ```console
-kubectl delete ingress rasapro -n my-namespace
-helm upgrade my-release oci://europe-west3-docker.pkg.dev/rasa-releases/helm-charts/studio -n my-namespace
+kubectl create secret generic studio-secrets --dry-run=client -o yaml \
+    --from-literal=AUTH_SECRET="$(openssl rand -base64 48)" \
+    --from-literal=STUDIO_ENCRYPTION_KEY="$(openssl rand -base64 32 | tr '+/' '-_' | tr -d '=')" \
+    --from-literal=STUDIO_EVENTS_CLIENT_SECRET="rsc_$(openssl rand -base64 32 | tr '+/' '-_' | tr -d '=')" \
+  | kubectl patch secret studio-secrets -n my-namespace --type merge --patch-file /dev/stdin
 ```
 
-The old name is whatever `rasa.fullnameOverride` was set to — `rasapro` by
-default. Expect Rasa Pro to be unavailable from the delete until the new pod is
-Ready.
+- **`AUTH_SECRET`** signs sessions and tokens. At least 32 characters.
+- **`STUDIO_ENCRYPTION_KEY`** encrypts the secrets Studio stores. **Never change
+  it** after the first start: Studio cannot read what it stored with the old key.
+- **`STUDIO_EVENTS_CLIENT_SECRET`** lets preview bots in Rasa Pro send events to
+  Studio.
 
-### 3. Keycloak is gone — check Better Auth before dropping its database
+To read them from another Secret, set `app.authSecret`, `app.encryptionKey` and
+`app.previewEventsSecret`. Remove any `app.env` entry with one of these names:
+the render fails when `app.env` declares one.
 
-Authentication is Better Auth on the app at `/api/auth/*`. There is no `/auth`
-ingress and no Keycloak Deployment. Helm prunes the Keycloak resources that
-belonged to the release; if any survive:
+### 2. Keep the Rasa Pro volume
+
+Chart 2.x created the claim `rasa-pro-data-pvc-<namespace>` by default. 3.0.0
+does not, so with default values `helm upgrade` **deletes the claim**, and with a
+`Delete` reclaim policy its volume and the trained models, agents and Copilot
+history on it.
+
+If the claim exists, keep it by adding this to your values file, with the
+class the claim is bound to:
 
 ```console
-kubectl delete deployment,svc,ingress,sa,networkpolicy -l app.kubernetes.io/component=studio-keycloak -n my-namespace
-```
-
-Confirm your users exist in Better Auth **before** dropping the Keycloak
-Postgres database, then remove the unused `KEYCLOAK_*` keys from
-`studio-secrets`. The values keys `keycloak`, `config.keycloak` and
-`config.database.keycloakDatabaseName` are ignored, not rejected — delete them.
-
-### 4. `networkPolicy.denyAll` now needs three more keys
-
-Policies are scoped to the release's own pods instead of every pod in the
-namespace, and the DNS policy matches `kubernetes.io/metadata.name` rather than
-a `name: kube-system` label that neither EKS nor GKE applies. If you relied on
-this chart imposing a namespace-wide default-deny, it no longer does.
-
-With `denyAll` set you must also supply `dnsNamespace`, `egressPorts` and
-`allowIngressFrom`, or Studio cannot reach its database and nothing can reach
-Studio. `egressPorts` defaults to 443 and 80 only — add your database, Kafka and
-object-storage ports. See [Network Policies](README.md#network-policies).
-
-### 5. `rasaPro.persistence.storageClassName` is now required
-
-Only when the Rasa Pro model service is enabled and `rasaPro.persistence.create`
-is `true`. A fresh install refuses to render without it:
-
-```
-rasaPro.persistence.storageClassName is required when rasaPro.persistence.create is true. ...
+kubectl get pvc rasa-pro-data-pvc-my-namespace -n my-namespace -o jsonpath='{.spec.storageClassName}'
 ```
 
 ```yaml
 rasaPro:
   persistence:
     create: true
-    storageClassName: gp3   # kubectl get storageclass
+    storageClassName: gp3   # the class printed above
 ```
 
-Leaving it unset installed fine and broke on the next deploy. The chart rendered
-the key with a null value, and a field the chart renders is a field Helm manages.
-At install the `DefaultStorageClass` admission plugin substituted the cluster
-default; every later `helm upgrade` reconciled that drift back towards null, and
-a PersistentVolumeClaim spec is immutable:
+The claim keeps its name, so the new Rasa Pro pod mounts the same volume.
+Without persistence, Rasa Pro uses an `emptyDir` that is lost whenever the pod
+is replaced.
 
-```
-spec: Forbidden: spec is immutable after creation
-```
+### 3. Set the host and the URL scheme
 
-On a cluster with no default StorageClass there was nothing to substitute, so the
-claim simply stayed `Pending` with nothing explaining why.
+- Set `global.ingressHost` (one host for everything) or `app.ingress.hostName`.
+  It is required even with `app.ingress.enabled: false`: Better Auth and the
+  browser URLs are built from it, and the render fails without one.
+- `config.connectionType` now defaults to `https`. Set it to `http` if no TLS
+  sits in front of Studio (for example kind or plain HTTP inside a network), or
+  login fails.
 
-**If you already have a claim**, set the value to the class it is bound to — that
-single edit also unblocks your upgrades:
+See [Ingress hosts](#ingress-hosts) for the split-host setup.
+
+### 4. Add the network policy keys
+
+Only if you set `networkPolicy.denyAll`. Policies now cover only this release's
+pods, not the whole namespace. Also set `dnsNamespace`, `egressPorts` and
+`allowIngressFrom`, or Studio cannot reach its database and nothing can reach
+Studio. `egressPorts` defaults to 443 and 80: add your database, Kafka and
+object-storage ports. See [Network Policies](README.md#network-policies).
+
+### 5. Check what points at the old Rasa Pro names
+
+Every Rasa Pro object is renamed from `rasapro` to `<fullname>-rasa-pro`.
+
+- **IRSA or GKE Workload Identity:** trust policies and bindings that name the
+  `rasapro` ServiceAccount stop working. Update them to `<fullname>-rasa-pro`,
+  or keep the old name with `rasaPro.serviceAccount.name: rasapro`.
+- **Anything that calls `http://rasapro`** (an `app.env` `RASA_PRO_URL`, another
+  workload): point it at `http://<fullname>-rasa-pro`.
+
+### 6. Delete the old Ingresses, then upgrade
+
+Move your values to the new keys first ([Update your values](#update-your-values)).
+Then render the release with your updated values file and check the output:
 
 ```console
-$ kubectl get pvc rasa-pro-data-pvc-<namespace> -n <namespace> \
-    -o jsonpath='{.spec.storageClassName}'
+helm template my-release oci://europe-west3-docker.pkg.dev/rasa-releases/helm-charts/studio \
+  --version 3.0.0 -f values.yaml -n my-namespace > rendered.yaml
+grep -n 'rasa-pro-data-pvc' rendered.yaml
 ```
+
+If you have the claim from step 2, the `grep` must find it. If it doesn't, stop
+and fix `rasaPro.persistence`.
+
+The old `backend` and `web-client` Ingresses route `/api` and `/` on the same
+host as the new `app` Ingress, and the ingress-nginx admission webhook rejects
+the upgrade while they exist. They have no component label, so delete them by
+name:
+
+```console
+kubectl delete ingress <fullname>-backend <fullname>-web-client -n my-namespace
+helm upgrade my-release oci://europe-west3-docker.pkg.dev/rasa-releases/helm-charts/studio \
+  --version 3.0.0 -f values.yaml -n my-namespace
+```
+
+Helm removes every other 2.x object itself: the old Deployments, Services,
+Ingresses, ServiceAccounts and the `shared-environment` ConfigMap, including
+Keycloak and the old `rasapro` objects.
+
+If the upgrade fails with `host "…" and path "…" is already defined in ingress
+…`, delete the Ingress the message names and run the same `helm upgrade` again.
+If you set `rasaPro.ingress.enabled: true` and your 2.x `rasapro` Ingress routed
+`/modelservice` or `/builderservice` on the same host, that includes `rasapro`.
+
+The migration Job runs before Helm changes anything. If `helm upgrade` seems to
+hang, check the `<fullname>-app-migration` pod: an image that cannot be pulled
+shows only as `Pulling`.
+
+### 7. After the upgrade
+
+- **Keycloak:** confirm your users exist in Better Auth **before** you drop the
+  Keycloak database. Then remove the `KEYCLOAK_*` keys from `studio-secrets`.
+- **Old migration objects:** delete a `<fullname>-database-migration` Job if
+  the last 2.x migration failed, and a `<fullname>-db-migration` ServiceAccount
+  if you set `backend.migration.serviceAccount.create`. Helm does not track
+  hook objects, so it never removes them.
+
+## Update your values
+
+Old keys are **ignored, not rejected**, so anything left under them is silently
+dropped. The exceptions are `eventIngestion.enabled` and the top-level `rasa`
+key, which fail the render.
 
 ### Renamed and removed keys
 
-Old keys are **ignored, not rejected**, so anything left behind is silently
-dropped. The exceptions are `eventIngestion.enabled` and the top-level `rasa` key, which fail the render.
-
-| old | new |
+| Old | New |
 |---|---|
 | `backend.*` | `app.*` |
 | `webClient.environmentVariables`, `app.webClient.environmentVariables` | `app.webClient.config` |
 | `backend.environmentVariables`, `app.environmentVariables` | `app.env` |
 | `backend.migration.environmentVariables`, `app.migration.environmentVariables` | `app.migration.env` |
 | `eventIngestion.environmentVariables` | `eventIngestion.env` |
-| `eventIngestion.enabled` | `eventIngestion.mode` — **rejected at render time** |
+| `eventIngestion.enabled` | `eventIngestion.mode`. **Fails the render** |
 | `config.ingressHost` (and the `&dns_hostname` anchor) | `global.ingressHost` |
 | `config.ingressClassName` | `global.ingressClassName` |
 | `config.ingressAnnotations` | `global.ingressAnnotations` |
@@ -135,29 +172,23 @@ dropped. The exceptions are `eventIngestion.enabled` and the top-level `rasa` ke
 | `app.additionalContainers` | `app.extraContainers` |
 | `eventIngestion.additionalContainers` | `eventIngestion.extraContainers` |
 | `app.ingress.additionalAnnotations` | `app.ingress.extraAnnotations` |
-| `rasa.*` | `rasaPro.*` — **rejected at render time**, see [Rasa Pro is part of this chart](#rasa-pro-is-part-of-this-chart) |
+| `rasa.*` | `rasaPro.*`. **Fails the render**. See [Rasa Pro keys](#rasa-pro-keys) |
 | `keycloak`, `config.keycloak`, `config.database.keycloakDatabaseName` | removed |
-| `config.database.preferSSL`, `config.database.rejectUnauthorized` | removed. Studio 2 did not read the `DB_SSL` and `DB_REJECT_UNAUTHORIZED` variables that the migration Job got from them. Set `sslmode` in `config.database.queryParams` |
+| `config.database.preferSSL`, `config.database.rejectUnauthorized` | removed. Studio 2 did not read the `DB_SSL` and `DB_REJECT_UNAUTHORIZED` variables they set. Set `sslmode` in `config.database.queryParams` |
 
-Nulling a top-level block to disable it no longer works: `config`, `app`,
-`global`, `networkPolicy` and `eventIngestion` are `required` in
-`values.schema.json`, so `networkPolicy: null` is rejected at install time
-rather than producing a nil-pointer render error.
-
-### Environment variables are native `EnvVar` lists
+### Environment variables are `EnvVar` lists
 
 `app.env`, `app.migration.env` and `eventIngestion.env` take the Kubernetes
-shape — `- name` with `value` or `valueFrom` — replacing the old
-`KEY: {value: ...}` / `KEY: {secret: {name, key}}` maps.
+shape, `- name` with `value` or `valueFrom`:
 
 ```yaml
-# Before
+# 2.x
 backend:
   environmentVariables:
     LOG_LEVEL: {value: "debug"}
     API_KEY: {secret: {name: "studio-secrets", key: "API_KEY"}}
 
-# After
+# 3.0.0
 app:
   env:
     - name: LOG_LEVEL
@@ -169,207 +200,114 @@ app:
           key: API_KEY
 ```
 
-Two behaviour changes come with it. Keys render **verbatim** — there is no
-automatic upper-casing. And a user-supplied list **replaces the chart defaults
-wholesale**, so copy across any default you still want.
+Names render exactly as written, with no upper-casing. A list you set
+**replaces the chart's defaults**, so copy across any default you still want.
 
 ### Web client configuration
 
 `app.webClient.config` is a plain `KEY: "value"` map of browser `window.*`
-globals mounted into `config.js`. It is not container environment, and flag
-values always render as quoted strings.
+globals in `config.js`, not container environment. Values always render as
+quoted strings.
 
 ```yaml
-# Before
+# 2.x
 webClient:
   environmentVariables:
     FEATURE_FLAG_EXAMPLE: "true"
 
-# After
+# 3.0.0
 app:
   webClient:
     config:
       FEATURE_FLAG_EXAMPLE: "true"
 ```
 
-Studio no longer reads `MS_API_URL` or `COPILOT_API_URL`, in `app.env` or in
-`app.webClient.config`. Set `RASA_PRO_URL` in `app.env` instead. See the table
-in the next section.
+Studio no longer reads `MS_API_URL` or `COPILOT_API_URL`, in either place.
+Remove them. For an external Rasa Pro, set its root URL, without a path, as
+`RASA_PRO_URL` in `app.env`.
 
-### Rasa Pro runs the combined builder service
+### Ingress hosts
 
-`rasaPro.enabled: true` starts `python -m rasa.combined_builder_service`. It serves
-`/modelservice` and the builder routes, which Copilot uses, under
-`/builderservice`.
+- **One host:** set `global.ingressHost`. The app Ingress, the Rasa Pro Ingress
+  (when enabled) and every derived URL use it.
+- **Separate hosts:** leave `global.ingressHost` unset and set
+  `app.ingress.hostName`, plus `rasaPro.ingress.hostName` if you enable the Rasa
+  Pro Ingress. `global.ingressHost` overrides both whenever it is set.
 
-> **The builder has no login check yet.** Anyone who can reach the model service
-> host can read and change every agent through `/builderservice`, and use the
-> model key, until Rasa Pro adds service authentication. Limit who can reach
-> the host.
+`global.ingressClassName` and `global.ingressAnnotations` apply to both
+Ingresses. **On a conflict the per-Ingress value now wins**
+(`className`, `extraAnnotations`). In 2.x, `config.ingressAnnotations` won.
 
-What to check in your values:
+### Rasa Pro keys
 
-| if you set | then |
-|---|---|
-| `rasaPro.image.tag` | Use a Rasa Pro build that contains `rasa.combined_builder_service`, and the full image, not the lite one. An older image fails at start with `No module named rasa.combined_builder_service`. |
-| `rasaPro.ingress.hostName` (every split-host install) | Set the host only. The paths are fixed to `/modelservice` and `/builderservice`. There is no way to add a catch-all `/` path, which is deliberate: the service also serves `/webhooks/...`, `/inspector.io` and `/swagger...` at the root with no login check. |
-| `rasaPro.persistence` | Turn it on if you use Copilot. The old subchart default mounted no volume. 3.0.0 mounts an `emptyDir` at `/app/working-data` (cap it with `rasaPro.persistence.emptyDir.sizeLimit`). It survives container restarts but not pod replacement, so the builder's agents and Copilot history are lost on `helm upgrade`. |
-| `app.webClient.config.MS_API_URL` or `COPILOT_API_URL` | Remove them. The chart no longer renders them, and Studio no longer reads them. The browser calls Rasa Pro through Studio. |
-| `MS_API_URL` or `COPILOT_API_URL` in `app.env` | Replace both with one `RASA_PRO_URL`, the Rasa Pro root URL without a path. Studio no longer reads the old names. |
+Paths are as they appear in 2.x Studio values. The Rasa Pro server settings sit
+under `rasa.rasa`; the rest under `rasa`. If you tried an early 3.0.0 release
+candidate, the server settings sat one level up, under `rasa`.
 
-Expect the pod to need about 2 GB of memory at rest, before any training.
-
-### Ingress host configuration
-
-The `&dns_hostname` YAML anchor and `config.ingressHost` are removed, and a
-value left there is silently ignored — move it before upgrading.
-
-- **Single host:** set `global.ingressHost` once. The app ingress, the Rasa Pro
-  model-service ingress, and every derived URL (`RASA_MODEL_SERVER_BASE_URL`,
-  `WEB_CLIENT_URL`, `CORS_ORIGINS`) follow it.
-- **Split host:** leave `global.ingressHost` **unset** and set
-  `app.ingress.hostName` and `rasaPro.ingress.hostName`.
-
-The two are mutually exclusive by design: `global.ingressHost` overrides the
-per-component hosts whenever it is set.
-
-Class and annotations moved to `global` so one value covers both the app and the
-Rasa Pro ingress; the old `config.*` keys only reached the app, and operators
-had to set the same values twice.
-
-> **Precedence flipped.** `global.ingressClassName` and
-> `global.ingressAnnotations` are now a *baseline*: a per-ingress
-> `className` or `extraAnnotations` entry **wins** on a key conflict, where
-> `config.ingressAnnotations` previously won. This is the same rule
-> the Rasa Pro ingress follows. If you relied on the global value overriding a per-ingress one,
-> that annotation now resolves the other way.
-
-### Changed defaults and behaviour
-
-| change | what to do |
-|---|---|
-| Event ingestion topology is explicit | Pick one `eventIngestion.mode`: `disabled` (default, no consumer; Mantle agents send events over HTTP), `colocated` (consumers on the app pod), or `separate` (a sibling `{release}-app-ingestion` Deployment). A Kafka install must set `colocated` or `separate`, or Studio stops reading the topic without any error. In `separate` the app pod gets `ENABLE_EVENT_INGESTION=false` and no `KAFKA_*` variables at all, so the two can never double-consume. |
-| `rasaPro.env` appends, and cannot re-declare the credentials | The old `rasa.overrideEnv` replaced the chart's list wholesale. `rasaPro.env` is appended after `RASA_LICENSE` and `OPENAI_API_KEY`, which the chart sets from `rasaPro.license` and `rasaPro.openaiApiKey`. Declaring either name in `rasaPro.env` fails the render, naming the variable. `STUDIO_EVENTS_CLIENT_SECRET` fails the same way: set it with `app.previewEventsSecret`. |
-| `studio-secrets` needs two new keys | Add `STUDIO_ENCRYPTION_KEY` (32 random bytes, base64url, no padding) and `STUDIO_EVENTS_CLIENT_SECRET` (`rsc_` plus random characters) before the upgrade, or the app and Rasa Pro pods do not start. The README, "Create the `studio-secrets` Secret", has the commands. Never change `STUDIO_ENCRYPTION_KEY` after the first start. To read them from another Secret, set `app.encryptionKey` and `app.previewEventsSecret`. Remove any `app.env` entry for either name: the render fails when `app.env` declares one. |
-| Studio no longer reads `KAFKA_CUSTOM_SSL` | Remove it from `eventIngestion.env`. A file in `KAFKA_CA_FILE`, `KAFKA_CERT_FILE` or `KAFKA_KEY_FILE` turns TLS on by itself, and the connection then uses the files. Without certificate files, set `KAFKA_ENABLE_SSL` to `"true"`. |
-| `config.database.host` must be a real host | There is no default. The schema rejects an unset or empty value at install time with `at '/config/database': missing property 'host'`. |
-| The Studio app needs a host | Set `global.ingressHost` or `app.ingress.hostName`, also when `app.ingress.enabled` is false. Better Auth, the Rasa Pro token issuer and the browser URLs are built from it, so the render fails without one. Before, the chart rendered `http://` and relative browser URLs. |
-| `config.connectionType` defaults to `https` | Every browser-facing URL the chart derives (`WEB_CLIENT_URL`, `BETTER_AUTH_BASE_URL`, `window.API_ENDPOINT`, `RASA_MODEL_SERVER_BASE_URL`, `CORS_ORIGINS`, `STUDIO_TOKEN_ISSUER`) is now `https://`. That is right when TLS ends at the ingress or a load balancer. Without any TLS in front of Studio (kind, local, internal plain HTTP), set `config.connectionType: http`, or login fails. In-cluster calls stay `http://`. |
-| `Chart.yaml` declares `appVersion`, which drives the image tag | `tag` is empty by default and follows `appVersion`, so **a chart upgrade moves the image**. Set an exact tag to pin. |
-| Restricted Pod Security Standard by default | `seccompProfile: RuntimeDefault` is on for the app and ingestion containers, so existing installs inherit it. The chart installs into a namespace labelled `pod-security.kubernetes.io/enforce=restricted` unmodified. |
-| `automountServiceAccountToken: false` on all four pod specs | App, migration Job, separate ingestion and the test hook lose the API token. No Studio component calls the Kubernetes API; set `app.automountServiceAccountToken: true` (or the `app.migration.*` / `eventIngestion.*` equivalent) for a sidecar that does. |
-| The migration Job is bounded | `app.migration.backoffLimit` and `app.migration.activeDeadlineSeconds` cap it. A failed Job persists for debugging and is deleted before the next attempt by `hook-delete-policy: before-hook-creation,hook-succeeded`. |
-
-### Rasa Pro is part of this chart
-
-Rasa Pro is no longer a subchart. The `rasa` OCI dependency is gone, so there is
-nothing to fetch with `helm dependency`, and the chart renders Rasa Pro from the
-top-level `rasaPro` key. A leftover `rasa:` block in your values **fails the
-render** with a pointer to this section, instead of being silently ignored.
-
-Keys are listed as set under `rasa:` in your Studio values. The subchart used
-`extra*` names (`additional*` in 2.x); both spellings are covered.
-
-| Old | New |
+| 2.x | 3.0.0 |
 |---|---|
 | `rasa.enabled` | `rasaPro.enabled` |
-| `rasa.replicaCount` | `rasaPro.replicaCount` (only `0` or `1` is accepted) |
-| `rasa.image.{repository,tag,pullPolicy}` | `rasaPro.image.{repository,tag,pullPolicy}` |
-| `rasa.imagePullSecrets` / `imagePullSecrets` | inherited from the top-level `imagePullSecrets`, which Rasa Pro now uses too. `rasaPro.imagePullSecrets` is not a key and the schema rejects it |
-| `rasa.overrideEnv` license / OpenAI entries | `rasaPro.license` / `rasaPro.openaiApiKey` |
-| other `rasa.overrideEnv` entries | `rasaPro.env` |
-| `rasa.extraEnv` (2.x: `additionalEnv`) | `rasaPro.env` |
-| `rasa.envFrom` | `rasaPro.envFrom`. The `shared-environment` ConfigMap is gone: `RASA_MODEL_SERVER_BASE_URL`, `CORS_ORIGINS` and `STUDIO_AUTH_URL` are set in the container `env`. To override one, set it in `rasaPro.env`; an `envFrom` source cannot override it. |
-| `rasa.initContainers` | `rasaPro.initContainers` |
-| `rasa.extraContainers` (2.x: `additionalContainers`) | `rasaPro.extraContainers` |
-| `rasa.extraVolumes` / `extraVolumeMounts` (2.x: `volumes` / `volumeMounts`) | `rasaPro.extraVolumes` / `rasaPro.extraVolumeMounts` |
-| `rasa.podSecurityContext` | `rasaPro.podSecurityContext` (unchanged) |
-| `rasa.containerSecurityContext` | `rasaPro.securityContext` (renamed; same fields, `enabled` gates it) |
-| `rasa.automountServiceAccountToken` | `rasaPro.automountServiceAccountToken` |
-| `rasa.livenessProbe` / `readinessProbe` | `rasaPro.livenessProbe` / `readinessProbe` (same shape) |
-| — (new in 3.0.0) | `rasaPro.startupProbe`, on by default: `/modelservice/health`, 10s × 30 (up to 5 min to boot) |
-| `rasa.terminationGracePeriodSeconds` | `rasaPro.terminationGracePeriodSeconds` |
-| `rasa.podAnnotations` | `rasaPro.podAnnotations` |
-| `rasa.nodeSelector` / `tolerations` / `affinity` | `rasaPro.nodeSelector` / `tolerations` / `affinity`. New: when empty, Rasa Pro now inherits `config.nodeSelector` / `tolerations` / `affinity`, which the old subchart ignored. Set the `rasaPro` key to keep Rasa Pro off a node pool you pinned Studio to. |
-| `rasa.service.port` / `annotations` | `rasaPro.service.port` / `annotations` |
-| `rasa.service.{type,targetPort,nodePort,loadBalancerIP,externalTrafficPolicy}` | removed. The Service is always `ClusterIP` and targets container port 8000 |
-| `rasa.ingress.enabled` / `labels` / `tls` | `rasaPro.ingress.enabled` / `labels` / `tls` |
-| `rasa.ingress.hosts[0].host` | `rasaPro.ingress.hostName` (paths are now fixed). Required while the ingress is enabled |
-| `rasa.ingress.hosts[1..]` and per-host `paths` | removed. One host, two fixed paths |
-| `rasa.ingress.className` | `rasaPro.ingress.className` |
-| `rasa.ingress.annotations` | `rasaPro.ingress.extraAnnotations` |
-| `rasa.persistence.{create,storageRequests,storageClassName}` | same names under `rasaPro.persistence` |
-| `rasa.serviceAccount.*` | `rasaPro.serviceAccount.*` (the default name changed, see Object names) |
-| `rasa.resources` | `rasaPro.resources` |
-| `rasa.command` / `args` / `extraArgs` | removed. The command is fixed to `python -m rasa.combined_builder_service` |
-| `rasa.strategy` | removed. Always `Recreate` |
-| `rasa.lifecycle` | removed |
-| `rasa.rasa.*` (license, authToken, jwtSecret, cors, telemetry, logging, integrations, ...) and `rasa.mountModelsVolume` | removed. The combined builder service does not read them. Pass settings as `rasaPro.env` |
-| `rasa.fullnameOverride` / `nameOverride` | removed |
-| `rasa.persistence.storageCapacity` / `hostPath` | removed |
-| `rasa.autoscaling` / `podDisruptionBudget` / `topologySpreadConstraints` | removed |
-| `rasa.hostNetwork` / `dnsPolicy` / `dnsConfig` / `podLabels` / `deploymentLabels` / `deploymentAnnotations` | inherited from the same top-level keys. `rasa.hostAliases` is removed |
-| `rasa.global.*` | the top-level `global.*` |
-| `rasa.networkPolicy` | top-level `networkPolicy` |
+| `rasa.rasa.replicaCount` | `rasaPro.replicaCount`. Only `0` or `1` |
+| `rasa.rasa.image.{repository,tag,pullPolicy}` | `rasaPro.image.{repository,tag,pullPolicy}` |
+| `rasa.imagePullSecrets` | the top-level `imagePullSecrets`, which Rasa Pro now uses too |
+| `rasa.rasa.overrideEnv`: the licence and OpenAI entries | `rasaPro.license`, `rasaPro.openaiApiKey` (see below) |
+| `rasa.rasa.overrideEnv`: other entries, `rasa.rasa.additionalEnv` | `rasaPro.env`, appended after the chart's entries |
+| `rasa.rasa.envFrom` | `rasaPro.envFrom`. The `shared-environment` ConfigMap is gone; to change `RASA_MODEL_SERVER_BASE_URL`, `CORS_ORIGINS` or `STUDIO_AUTH_URL`, set it in `rasaPro.env` |
+| `rasa.rasa.initContainers` | `rasaPro.initContainers` |
+| `rasa.rasa.additionalContainers` | `rasaPro.extraContainers` |
+| `rasa.rasa.volumes`, `rasa.rasa.volumeMounts` | `rasaPro.extraVolumes`, `rasaPro.extraVolumeMounts` |
+| `rasa.rasa.podSecurityContext` | `rasaPro.podSecurityContext` |
+| `rasa.rasa.containerSecurityContext` | `rasaPro.securityContext` |
+| `rasa.rasa.livenessProbe`, `readinessProbe` | `rasaPro.livenessProbe`, `readinessProbe` |
+| `rasa.rasa.terminationGracePeriodSeconds`, `podAnnotations`, `resources` | same names under `rasaPro` |
+| `rasa.rasa.nodeSelector`, `tolerations`, `affinity` | same names under `rasaPro`. When empty, Rasa Pro now inherits `config.nodeSelector`, `tolerations` and `affinity` |
+| `rasa.rasa.service.port`, `annotations` | `rasaPro.service.port`, `annotations`. Other service fields are removed: always `ClusterIP` on port 8000 |
+| `rasa.rasa.ingress.enabled`, `labels`, `tls` | `rasaPro.ingress.enabled` (now `false` by default), `labels`, `tls` |
+| `rasa.rasa.ingress.hosts[0].host` | `rasaPro.ingress.hostName`. Paths are fixed to `/modelservice` and `/builderservice` |
+| `rasa.rasa.ingress.className`, `annotations` | `rasaPro.ingress.className`, `extraAnnotations` |
+| `rasa.rasa.persistence.{create,storageRequests,storageClassName}` | same names under `rasaPro.persistence`. `create` now defaults to `false` (see [step 2](#2-keep-the-rasa-pro-volume)) |
+| `rasa.rasa.serviceAccount.*` | `rasaPro.serviceAccount.*`. The default name changes (see [step 5](#5-check-what-points-at-the-old-rasa-pro-names)) |
+| `rasa.global.*`, `rasa.networkPolicy`, `rasa.hostNetwork`, `rasa.dnsPolicy`, `rasa.dnsConfig`, `rasa.podLabels`, `rasa.deploymentLabels`, `rasa.deploymentAnnotations` | the same top-level keys |
+| `rasa.rasa.command`, `args`, `additionalArgs`, `strategy`, `lifecycle`, `settings`, `autoscaling`, `topologySpreadConstraints`; `rasa.rasa.persistence.storageCapacity`, `hostPath`; `rasa.fullnameOverride`, `nameOverride`, `hostAliases`, `rasaProLicense`, `rasaProServices`, `actionServer`, `duckling` | removed. The command is fixed to `python -m rasa.combined_builder_service`, with a `Recreate` strategy. Pass other settings as `rasaPro.env` |
 
-**Licence key.** The old `rasa.overrideEnv` entry for `RASA_PRO_LICENSE` or
-`RASA_LICENSE` becomes a secret reference, which the chart exposes as
-`RASA_LICENSE`:
+**Licence key.** The `RASA_PRO_LICENSE` entry in `rasa.rasa.overrideEnv` becomes
+a secret reference, exposed as `RASA_LICENSE`. The defaults read the same
+`studio-secrets` keys as 2.x, so an unchanged Secret needs no edit:
 
 ```yaml
 rasaPro:
   license:
     secretName: studio-secrets
     secretKey: RASA_PRO_LICENSE_SECRET_KEY
+  openaiApiKey:
+    secretName: studio-secrets
+    secretKey: OPENAI_API_KEY_SECRET_KEY
 ```
 
-The same shape applies to `rasaPro.openaiApiKey`. The defaults match the
-`studio-secrets` keys 2.x used, so an unchanged Secret needs no edit.
+Declaring `RASA_LICENSE`, `OPENAI_API_KEY` or `STUDIO_EVENTS_CLIENT_SECRET` in
+`rasaPro.env` fails the render.
 
-**Object names.** Every Rasa Pro object is renamed from `rasapro` to
-`<release>-studio-rasa-pro` (`<release>-rasa-pro` when the release name already
-contains `studio`), so Helm removes the old ones itself.
+### Don't set a block to `null`
 
-> **ServiceAccount and Service names change.** The ServiceAccount is now
-> `<fullname>-rasa-pro` instead of `rasapro`, and so is the in-cluster Service.
-> Two things break silently:
->
-> - **IRSA and GKE Workload Identity.** IAM role trust policies pin
->   `system:serviceaccount:<namespace>:rasapro` and GKE bindings pin
->   `<namespace>/rasapro`. After the upgrade the role annotation is still
->   injected but the token exchange is denied. Either update the trust policy or
->   binding to the new name, or keep the old one with
->   `rasaPro.serviceAccount.name: rasapro`.
-> - **Anything addressing the old Service.** A hardcoded `http://rasapro` (an
->   `app.env` `RASA_PRO_URL`, another workload) no longer resolves. Point it at
->   `<fullname>-rasa-pro`, or use the public ingress host.
->
-> `<fullname>` is `<release>-studio`, or just `<release>` when the release name
-> already contains `studio`.
+`config`, `app`, `global`, `networkPolicy` and `eventIngestion` are required by
+the schema, so `networkPolicy: null` is rejected at install time.
 
-The PersistentVolumeClaim keeps its name, `rasa-pro-data-pvc-<namespace>`, so
-stored models, agents and Copilot history survive. Delete the old Ingress first,
-see step 2.
+## What behaves differently
 
-**Single replica, no autoscaling.** `rasaPro.replicaCount` must be `0` or `1`
-(any other value fails the render), and there is no HPA, PodDisruptionBudget or
-`topologySpreadConstraints`.
-
-**Network policies cover Rasa Pro.** The Studio policies now select the Rasa Pro
-pods too, replacing `rasa.networkPolicy`. With `networkPolicy.enabled`, Rasa Pro
-egress is limited to `networkPolicy.egressPorts`, and Rasa Pro needs **443** for
-LLM providers and licence checks. The chart adds
-`<fullname>-rasa-pro-kubelet-access` and `<fullname>-rasa-pro-allow-ingress`
-policies for probes and ingress on port 8000.
-
-**The app and Rasa Pro reach each other.** The app forwards browser calls to
-Rasa Pro on port 8000, and Rasa Pro calls the app back on `STUDIO_AUTH_URL`
-(`app.service.targetPort`, 4000 by default). With `networkPolicy.enabled`, the
-`<fullname>-app-allow-rasa-pro` and `<fullname>-rasa-pro-allow-app` policies
-allow both directions. If you added port 4000 to `networkPolicy.egressPorts` or
-a Rasa Pro peer to `networkPolicy.allowIngressFrom` for this, you can remove them.
-
-> **You are not affected by the Rasa Pro licence Secret rename.** The standalone
-> chart renamed `rasaProLicense` to `rasa.license` with upper-snake-case Secret
-> keys. Studio does not use that wiring: `rasaPro.license` reads the same
-> `studio-secrets` key as before, so your existing Secret keys are untouched.
+| Change | What to do |
+|---|---|
+| Event ingestion is off by default | Pick one `eventIngestion.mode`: `disabled` (default; Mantle agents send events over HTTP), `colocated` (consumers in the app pod) or `separate` (a `<fullname>-app-ingestion` Deployment). **With Kafka, set `colocated` or `separate`**, or Studio stops reading the topic without any error. |
+| Studio no longer reads `KAFKA_CUSTOM_SSL` | Remove it from `eventIngestion.env`. A file in `KAFKA_CA_FILE`, `KAFKA_CERT_FILE` or `KAFKA_KEY_FILE` turns TLS on. Without certificate files, set `KAFKA_ENABLE_SSL` to `"true"`. |
+| `config.database.host` has no default | Set it. An empty value is rejected at install time. |
+| Browser URLs use `https://` by default | See [step 3](#3-set-the-host-and-the-url-scheme). In-cluster calls stay `http://`. |
+| The image tag follows the chart | `tag` is empty and uses the chart's `appVersion`, so a chart upgrade also upgrades Studio. Set `tag` to pin. |
+| The Rasa Pro Ingress is off by default | The browser reaches Rasa Pro through the app's `/api/rasa` proxy. Turn `rasaPro.ingress.enabled` on only for direct access from outside the cluster. |
+| Rasa Pro runs the combined builder service | Rasa Pro `3.23.0rc1` or later (the default), full image, not lite. From `3.23.0rc1` the builder routes need a Studio-issued token; older images have no login check on them. Expect about 2 GB of memory at rest. |
+| Rasa Pro has a startup probe | `/modelservice/health`, every 10 s, up to 30 failures (5 minutes to start). |
+| One Rasa Pro replica | No HPA, PodDisruptionBudget or topology spread. |
+| Network policies cover Rasa Pro | With `networkPolicy.enabled`, Rasa Pro egress is limited to `egressPorts`, and it needs 443 for LLM providers and licence checks. The chart allows app ↔ Rasa Pro traffic itself; remove any port 4000 or Rasa Pro entries you added for that. |
+| Product telemetry settings | `app.telemetry.enabled` (default `true`) sends Segment events. Set `app.telemetry.userIdEnabled: false` to keep the events without real user ids, or turn telemetry off. |
+| Restricted Pod Security Standard by default | `seccompProfile: RuntimeDefault` on the app and ingestion containers. The chart installs into a `pod-security.kubernetes.io/enforce=restricted` namespace unchanged. |
+| No Kubernetes API token in the pods | `automountServiceAccountToken: false`. Set it to `true` for the app, migration or ingestion only for a sidecar that calls the Kubernetes API. |
+| The migration Job is bounded | `app.migration.backoffLimit` (3) and `app.migration.activeDeadlineSeconds` (900). A failed Job stays for debugging and is replaced on the next attempt. |
+| Rasa Pro licence Secret keys are unchanged | The standalone Rasa Pro chart renamed its licence settings. Studio's `rasaPro.license` reads the same `studio-secrets` key as before. |

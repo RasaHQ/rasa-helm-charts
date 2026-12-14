@@ -3,7 +3,7 @@ name: Release Rasa Pro Helm Chart
 on:
   push:
     branches:
-      - main
+      - release-2.x.x
     paths:
       - 'charts/rasa/**'
       - '!charts/studio/**'

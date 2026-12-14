@@ -44,6 +44,37 @@ jobs:
       if: steps.list-changed.outputs.changed == 'true'
       run: ct lint --config ct.yaml
 
+    # The registry has tag immutability. Package each changed chart as the
+    # merge will publish it (the PR's merge commit, not its head) and compare
+    # it with the published copy of that version: a version that is published
+    # with different content needs a bump, or the release after the merge fails.
+    - name: Check chart versions against the registry
+      if: steps.list-changed.outputs.changed == 'true'
+      env:
+        PR_NUMBER: ${{ github.event.pull_request.number }}
+        CHART_URI: oci://europe-west3-docker.pkg.dev/rasa-releases/helm-charts
+      run: |
+        charts=$(ct list-changed --config ct.yaml)
+        if ! git fetch -q origin "refs/pull/${PR_NUMBER}/merge"; then
+          echo "::error::The pull request has no merge commit (merge conflict?). Resolve it, then re-run."
+          exit 1
+        fi
+        merge="${RUNNER_TEMP}/merge"
+        git worktree add -q --detach "${merge}" FETCH_HEAD
+        failed=0
+        for chart in ${charts}; do
+          out="${RUNNER_TEMP}/packages/${chart##*/}"
+          mkdir -p "${out}"
+          helm dependency update "${merge}/${chart}" >/dev/null
+          helm package "${merge}/${chart}" -d "${out}" >/dev/null
+          if state=$("${merge}/.github/scripts/compare-published-chart.sh" "${CHART_URI}" "${out}"/*.tgz); then
+            echo "${chart}: ${state}"
+          else
+            failed=1
+          fi
+        done
+        exit "${failed}"
+
     # - name: Create kind cluster
     #   if: steps.list-changed.outputs.changed == 'true'
     #   uses: helm/kind-action@06c1ae10762d3b9c1644e7fe69596ae519e015a2 # v1.15.0

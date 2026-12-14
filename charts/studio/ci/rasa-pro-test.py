@@ -615,6 +615,45 @@ def test_netpol_ingress_off_drops_8000_from_allow_ingress():
         assert 8000 not in policy_ports(d), d["metadata"]["name"]
 
 
+def app_env_list(docs):
+    return app_deployment(docs)["spec"]["template"]["spec"]["containers"][0].get("env", [])
+
+
+TELEMETRY = ("STUDIO_TELEMETRY_ENABLED", "STUDIO_USER_ID_TELEMETRY_ENABLED")
+
+
+def test_telemetry_defaults_on():
+    r, docs = render()
+    assert r.returncode == 0, r.stderr
+    e = env(app_deployment(docs))
+    for name in TELEMETRY:
+        assert e[name]["value"] == "true", e.get(name)
+
+
+def test_telemetry_survives_custom_app_env():
+    r, docs = render('app.env=[{"name":"MY_VAR","value":"x"}]',
+                     'app.telemetry={"enabled":false,"userIdEnabled":false}')
+    assert r.returncode == 0, r.stderr
+    e = env(app_deployment(docs))
+    for name in TELEMETRY:
+        assert e[name]["value"] == "false", e.get(name)
+
+
+def test_telemetry_app_env_entry_wins():
+    r, docs = render('app.env=[{"name":"STUDIO_TELEMETRY_ENABLED","value":"false"}]')
+    assert r.returncode == 0, r.stderr
+    names = [x["name"] for x in app_env_list(docs)]
+    assert names.count("STUDIO_TELEMETRY_ENABLED") == 1, names
+    e = env(app_deployment(docs))
+    assert e["STUDIO_TELEMETRY_ENABLED"]["value"] == "false"
+    assert e["STUDIO_USER_ID_TELEMETRY_ENABLED"]["value"] == "true"
+
+
+def test_telemetry_rejects_non_boolean():
+    r, _ = render('app.telemetry={"enabled":"no"}')
+    assert r.returncode != 0, "non-boolean app.telemetry.enabled rendered"
+
+
 if __name__ == "__main__":
     failed = 0
     for name, fn in list(globals().items()):

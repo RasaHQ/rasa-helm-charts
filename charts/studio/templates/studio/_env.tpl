@@ -155,6 +155,27 @@ Context is the root.
 
 
 {{/*
+Segment telemetry switches from app.telemetry. Each is skipped when app.env
+declares the same variable, so the app.env entry wins.
+Context is the root.
+*/}}
+{{- define "studio.app.telemetry.env" -}}
+{{- $declared := list }}
+{{- range (.Values.app.env | default list) }}
+{{- $declared = append $declared .name }}
+{{- end }}
+{{- if not (has "STUDIO_TELEMETRY_ENABLED" $declared) }}
+- name: STUDIO_TELEMETRY_ENABLED
+  value: {{ .Values.app.telemetry.enabled | toString | quote }}
+{{- end }}
+{{- if not (has "STUDIO_USER_ID_TELEMETRY_ENABLED" $declared) }}
+- name: STUDIO_USER_ID_TELEMETRY_ENABLED
+  value: {{ .Values.app.telemetry.userIdEnabled | toString | quote }}
+{{- end }}
+{{- end -}}
+
+
+{{/*
 "true" when the app container gets a non-empty Rasa Pro URL, by Studio's own
 rule: RASA_PRO_URL, else the bundled Rasa Pro.
 Context is the root.

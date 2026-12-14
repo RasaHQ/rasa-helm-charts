@@ -1,4 +1,4 @@
-target-branch: main
+target-branch: release-2.x.x
 chart-dirs:
   - charts
 validate-maintainers: false

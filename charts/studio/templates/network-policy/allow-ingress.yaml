@@ -18,6 +18,12 @@ spec:
   podSelector:
     matchLabels:
       {{- include "studio.selectorLabels" . | nindent 6 }}
+    matchExpressions:
+    - key: app.kubernetes.io/component
+      operator: In
+      values:
+      - studio-app
+      - studio-app-ingestion
   policyTypes:
   - Ingress
   ingress:

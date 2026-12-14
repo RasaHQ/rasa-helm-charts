@@ -4,10 +4,14 @@ on:
   push:
     branches:
       - main
+      # TODO: remove before merge. Temporary trigger to test the marketplace release from this branch.
+      - marketplace-rasa-v3
     paths:
       - 'charts/rasa/**'
       - '!charts/studio/**'
       - '!charts/op-kits/**'
+  # TODO: remove before merge. Temporary manual trigger to test the marketplace release from this branch.
+  workflow_dispatch:
 
 jobs:
   read-chart:

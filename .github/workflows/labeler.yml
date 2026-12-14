@@ -13,6 +13,8 @@ permissions:
 
 jobs:
   label:
+    # Fork PRs get a read-only token, and labeler fails the job on the denied write.
+    if: github.event.pull_request.head.repo.full_name == github.repository
     permissions:
       contents: read
       pull-requests: write

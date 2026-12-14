@@ -2,7 +2,7 @@
 
 A Rasa Studio Helm chart for Kubernetes
 
-![Version: 3.0.0-rc.87](https://img.shields.io/badge/Version-3.0.0--rc.87-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square)
+![Version: 3.0.0-rc.88](https://img.shields.io/badge/Version-3.0.0--rc.88-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square)
 
 ## Architecture
 
@@ -16,8 +16,8 @@ The Studio chart deploys a unified Studio image. The app serves both the API and
 
 ## Prerequisites
 
-- Kubernetes 1.31+
-- Helm 3.8.0+
+- Kubernetes 1.31 or later. The chart refuses to install on older clusters
+- Helm 3.10 or later, or Helm 4. CI tests every change with Helm 3.22.0 and 4.3.0
 - A PostgreSQL instance (version 14+ recommended) accessible from the cluster
 - A Kafka broker accessible from the cluster, only when `eventIngestion.mode` is `colocated` or `separate`
 - A Rasa Pro license key
@@ -70,7 +70,7 @@ You can install the chart from either the OCI registry or the GitHub Helm reposi
 To install the chart with the release name `my-release`:
 
 ```console
-$ helm install my-release oci://europe-west3-docker.pkg.dev/rasa-releases/helm-charts/studio --version 3.0.0-rc.87
+$ helm install my-release oci://europe-west3-docker.pkg.dev/rasa-releases/helm-charts/studio --version 3.0.0-rc.88
 ```
 
 ### Option 2: Install from GitHub Helm Repository
@@ -85,7 +85,7 @@ $ helm repo update
 Then install the chart:
 
 ```console
-$ helm install my-release rasa/studio --version 3.0.0-rc.87
+$ helm install my-release rasa/studio --version 3.0.0-rc.88
 ```
 
 ## Quick Start
@@ -137,13 +137,13 @@ You can pull the chart from either source:
 ### From OCI Registry:
 
 ```console
-$ helm pull oci://europe-west3-docker.pkg.dev/rasa-releases/helm-charts/studio --version 3.0.0-rc.87
+$ helm pull oci://europe-west3-docker.pkg.dev/rasa-releases/helm-charts/studio --version 3.0.0-rc.88
 ```
 
 ### From GitHub Helm Repository:
 
 ```console
-$ helm pull rasa/studio --version 3.0.0-rc.87
+$ helm pull rasa/studio --version 3.0.0-rc.88
 ```
 
 ## General Configuration
@@ -917,10 +917,11 @@ Check the [chart changelog](https://github.com/RasaHQ/rasa-helm-charts/releases)
 3.0.0 is a breaking release: the `backend`, `web-client` and standalone
 `event-ingestion` Deployments collapse into one `app` Deployment on the unified
 `studio` image, bundled Keycloak is replaced by Better Auth, and Rasa Pro is
-rendered by this chart as `rasaPro` instead of a subchart. It requires Studio >= 2.0.0. Five
-changes need work outside your values file.
+rendered by this chart as `rasaPro` instead of a subchart. It requires Studio >= 2.0.0.
+Some steps happen outside your values file, and with default values the upgrade
+deletes the 2.x Rasa Pro volume.
 
-**See [MIGRATION.md](MIGRATION.md) for the full guide.**
+**Read [MIGRATION.md](MIGRATION.md) before you upgrade.**
 
 ## Values
 

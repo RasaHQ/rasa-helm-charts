@@ -16,8 +16,8 @@ The Studio chart deploys a unified Studio image. The app serves both the API and
 
 ## Prerequisites
 
-- Kubernetes 1.31+
-- Helm 3.8.0+
+- Kubernetes 1.31 or later. The chart refuses to install on older clusters
+- Helm 3.10 or later, or Helm 4. CI tests every change with Helm 3.22.0 and 4.3.0
 - A PostgreSQL instance (version 14+ recommended) accessible from the cluster
 - A Kafka broker accessible from the cluster, only when `eventIngestion.mode` is `colocated` or `separate`
 - A Rasa Pro license key
@@ -918,9 +918,10 @@ Check the [chart changelog](https://github.com/RasaHQ/rasa-helm-charts/releases)
 3.0.0 is a breaking release: the `backend`, `web-client` and standalone
 `event-ingestion` Deployments collapse into one `app` Deployment on the unified
 `studio` image, bundled Keycloak is replaced by Better Auth, and Rasa Pro is
-rendered by this chart as `rasaPro` instead of a subchart. It requires Studio >= 2.0.0. Five
-changes need work outside your values file.
+rendered by this chart as `rasaPro` instead of a subchart. It requires Studio >= 2.0.0.
+Some steps happen outside your values file, and with default values the upgrade
+deletes the 2.x Rasa Pro volume.
 
-**See [MIGRATION.md](MIGRATION.md) for the full guide.**
+**Read [MIGRATION.md](MIGRATION.md) before you upgrade.**
 
 {{ template "chart.valuesSection" . }}

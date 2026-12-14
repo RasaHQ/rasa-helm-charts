@@ -13,6 +13,10 @@ By installing and using this software, you agree to be bound by the terms and co
 {{- else }}
   kubectl --namespace {{ .Release.Namespace }} port-forward service/{{ include "studio.fullname" . }}-app 4000:{{ .Values.app.service.port }}
   echo "Visit http://127.0.0.1:4000 to use Studio"
+
+  The browser must reach Studio at the configured host and scheme, because the API
+  and auth URLs are built from them. A port-forward only works if those match (for
+  example host localhost:4000 with scheme http); otherwise enable ingress.
 {{- end }}
 
 {{- if .Release.IsUpgrade }}

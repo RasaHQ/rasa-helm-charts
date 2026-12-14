@@ -35,8 +35,8 @@ helm install <your release name> oci://europe-west3-docker.pkg.dev/rasa-releases
 
 ### Prerequisites
 
-- Kubernetes 1.30+
-- Helm 3.0.0+
+- Kubernetes 1.30+ (Studio requires 1.31+)
+- Helm 3.0.0+ (Studio requires 3.10+)
 
 ### Setup a Kubernetes Cluster
 

@@ -10,8 +10,10 @@ data:
     window.RASA_PRO_ENABLED = {{ include "studio.app.rasaProEnabled" . | quote }};
     {{- end }}
     {{- range $key, $value := .Values.app.webClient.config }}
-    {{- if or (hasPrefix "FEATURE_FLAG_" $key) (eq $key "RASA_PRO_ENABLED") }}
+    {{- if hasPrefix "FEATURE_FLAG_" $key }}
     window[{{ $key | toJson }}] = {{ $value | quote }};
+    {{- else if eq $key "RASA_PRO_ENABLED" }}
+    window.RASA_PRO_ENABLED = {{ $value | quote }};
     {{- end }}
     {{- end }}
     {{- if hasKey (.Values.app.webClient.config | default dict) "CURRENT_VERSION_NUMBER" }}

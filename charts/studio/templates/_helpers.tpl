@@ -543,7 +543,7 @@ Resolve the Studio App ingress host.
 
 
 {{/*
-Studio App external URL: the base of WEB_CLIENT_URL, API_URL,
+Studio App external URL: the base of WEB_CLIENT_URL,
 BETTER_AUTH_BASE_URL, STUDIO_TOKEN_ISSUER and CORS_ORIGINS. Each of them
 breaks with an empty host, so the render fails instead.
 */}}

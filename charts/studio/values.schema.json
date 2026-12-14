@@ -274,14 +274,6 @@
               "description": "Additional database connection URL query parameters",
               "type": "string"
             },
-            "preferSSL": {
-              "description": "Enable SSL for database connections",
-              "type": "string"
-            },
-            "rejectUnauthorized": {
-              "description": "Reject database connections with untrusted certificates",
-              "type": "string"
-            },
             "useAwsIamAuth": {
               "description": "Use AWS IAM authentication instead of password",
               "type": "string"

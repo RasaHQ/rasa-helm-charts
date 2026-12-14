@@ -54,7 +54,12 @@ jobs:
         PR_NUMBER: ${{ github.event.pull_request.number }}
         CHART_URI: oci://europe-west3-docker.pkg.dev/rasa-releases/helm-charts
       run: |
-        charts=$(ct list-changed --config ct.yaml)
+        # ct.yaml sets debug: true, so list-changed also prints log lines.
+        charts=$(ct list-changed --config ct.yaml | grep -E '^charts/[^/[:space:]]+$' || true)
+        if [[ -z "${charts}" ]]; then
+          echo "No changed charts."
+          exit 0
+        fi
         if ! git fetch -q origin "refs/pull/${PR_NUMBER}/merge"; then
           echo "::error::The pull request has no merge commit (merge conflict?). Resolve it, then re-run."
           exit 1

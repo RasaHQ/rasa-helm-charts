@@ -99,8 +99,6 @@ args:
 extraArgs: []
 # -- Overrides the container entrypoint.
 command: []
-# -- Replaces the generated environment wholesale, including RASA_LICENSE. Empty keeps it. Use extraEnv to add.
-overrideEnv: []
 # -- Environment variables added to the generated ones.
 extraEnv: []
   # - name: SOME_CUSTOM_ENV_VAR

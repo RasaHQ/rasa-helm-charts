@@ -55,10 +55,6 @@ rasa:
     secretKey: rasaProLicense   # the key name in your existing Secret
 ```
 
-If you set `overrideEnv`, it replaces the chart's generated environment, so
-include the licence in it as a `RASA_LICENSE` entry. A licence imported only
-through `envFrom` is not accepted together with `overrideEnv`.
-
 ### 3. Give the HTTP API a credential
 
 2.x read `authToken` and `jwtSecret` from the `rasa-secrets` Secret by default.
@@ -180,7 +176,8 @@ without any error, so check your values file against this table.
 | `rasa.service`, `rasa.ingress`, `rasa.persistence`, `rasa.livenessProbe`, `rasa.readinessProbe`, `rasa.lifecycle` | top level |
 | `rasa.nodeSelector`, `rasa.tolerations`, `rasa.affinity`, `rasa.topologySpreadConstraints` | top level |
 | `rasa.podAnnotations`, `rasa.podSecurityContext`, `rasa.containerSecurityContext`, `rasa.serviceAccount`, `rasa.automountServiceAccountToken`, `rasa.terminationGracePeriodSeconds` | top level |
-| `rasa.command`, `rasa.args`, `rasa.overrideEnv`, `rasa.envFrom`, `rasa.initContainers` | top level |
+| `rasa.command`, `rasa.args`, `rasa.envFrom`, `rasa.initContainers` | top level |
+| `rasa.overrideEnv` | removed. Add variables with `extraEnv`; the licence and API credentials come from `rasa.license`, `rasa.authToken` and `rasa.jwtSecret`. A non-empty `overrideEnv` fails the render |
 | `rasa.additionalArgs`, `rasa.additionalEnv`, `rasa.additionalContainers` | top level: `extraArgs`, `extraEnv`, `extraContainers` |
 | `rasa.volumes`, `rasa.volumeMounts` | top level: `extraVolumes`, `extraVolumeMounts` |
 | `global.additionalDeploymentLabels` | `global.extraDeploymentLabels` |

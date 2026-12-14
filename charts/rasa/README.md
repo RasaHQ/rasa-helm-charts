@@ -879,7 +879,6 @@ The following table lists all configurable parameters for this chart and their d
 | networkPolicy.enabled | bool | Create NetworkPolicy resources. Only explicitly allowed traffic is permitted. | `false` |
 | networkPolicy.nodeCIDR | list | Node IP ranges, needed for kubelet probes. Once set, the pods accept traffic only from these ranges (on rasa.port) and from allowIngressFrom, even with denyAll false, and may send traffic to these ranges on any port. | `[]` |
 | nodeSelector | object | Node selector. | `{}` |
-| overrideEnv | list | Replaces the generated environment wholesale, including RASA_LICENSE. Empty keeps it. Use extraEnv to add. | `[]` |
 | persistence | object | PersistentVolumeClaim for model data at /app/working-data. | `{"create":false,"hostPath":{"enabled":false},"storageCapacity":"1Gi","storageClassName":null,"storageRequests":"1Gi"}` |
 | podAnnotations | object | Pod annotations. | `{}` |
 | podDisruptionBudget | object | PodDisruptionBudget for the Rasa Pro pods. Off by default. Requires more than one replica: the chart refuses to render a budget for a single-replica Deployment, because it would make the node undrainable. | `{"annotations":{},"enabled":false,"maxUnavailable":null,"minAvailable":null,"unhealthyPodEvictionPolicy":"AlwaysAllow"}` |

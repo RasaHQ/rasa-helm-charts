@@ -146,23 +146,18 @@ true
 {{/*
 Report whether an API credential reaches the container.
 
-rasa.overrideEnv replaces the generated environment block, so it decides which
-list to scan: a token in extraEnv is discarded as soon as overrideEnv is
-non-empty, and an authToken or jwtSecret with it. Both this and deployment.yaml
-test truthiness, so an empty overrideEnv keeps the generated block in both.
-envFrom is opaque at render time, so it does not count: a credential imported
-through envFrom must also be declared, as rasa.authToken / rasa.jwtSecret or an
-AUTH_TOKEN / JWT_SECRET entry in extraEnv or overrideEnv.
+rasa.authToken / rasa.jwtSecret, or an AUTH_TOKEN / JWT_SECRET entry in
+extraEnv. envFrom is opaque at render time, so it does not count: a credential
+imported through envFrom must also be declared in one of those.
 */}}
 {{- define "rasa.apiAuthenticated" -}}
 {{- $named := false -}}
-{{- $env := .Values.overrideEnv | default (.Values.extraEnv | default list) -}}
-{{- range $env -}}
+{{- range (.Values.extraEnv | default list) -}}
 {{-   if or (eq .name "AUTH_TOKEN") (eq .name "JWT_SECRET") -}}
 {{-     $named = true -}}
 {{-   end -}}
 {{- end -}}
-{{- if or $named (and (or .Values.rasa.authToken .Values.rasa.jwtSecret) (not .Values.overrideEnv)) -}}
+{{- if or $named .Values.rasa.authToken .Values.rasa.jwtSecret -}}
 true
 {{- end -}}
 {{- end -}}
@@ -204,32 +199,9 @@ Composed from the two predicates above rather than repeating their conditions,
 so the NOTES warning and this refusal cannot drift apart: anything that fails
 here also warns, and the warning is strictly the wider set.
 */}}
-{{/*
-Refuse an install that would run Rasa Pro without a licence.
-
-overrideEnv replaces the generated environment, which is the only thing
-carrying the licence, so adding one variable used to drop it silently.
-Matches either env name rasa accepts: RASA_LICENSE, or the legacy
-RASA_PRO_LICENSE. The Secret key behind it (rasa.license.secretKey) is
-arbitrary and not inspected. extraEnv is additive, so it is not checked.
-*/}}
-{{- define "rasa.validateLicense" -}}
-{{- if .Values.overrideEnv -}}
-{{- $declared := false -}}
-{{- range .Values.overrideEnv -}}
-{{-   if or (eq .name "RASA_LICENSE") (eq .name "RASA_PRO_LICENSE") -}}
-{{-     $declared = true -}}
-{{-   end -}}
-{{- end -}}
-{{- if not $declared -}}
-{{- fail "overrideEnv replaces the generated environment, so rasa.license is discarded and Rasa Pro starts unlicensed. Add a RASA_LICENSE entry to overrideEnv, or use extraEnv, which adds instead of replacing." -}}
-{{- end -}}
-{{- end -}}
-{{- end -}}
-
 {{- define "rasa.validateApiExposure" -}}
 {{- if and (include "rasa.apiUnauthenticated" .) (include "rasa.apiRouted" .) -}}
-{{- fail "This release routes traffic to an unauthenticated Rasa HTTP API, model-management endpoints included, because the container starts the API (rasa.enableApi, or --enable-api in args or extraArgs) and no credential reaches the container. Set rasa.authToken or rasa.jwtSecret (overrideEnv discards both, since it replaces the generated environment), or add AUTH_TOKEN / JWT_SECRET via overrideEnv or extraEnv (a credential imported through envFrom must be declared there too). Otherwise stop starting the API (rasa.enableApi=false, and no --enable-api in args or extraArgs), stop routing to it (ingress.enabled, a non-ClusterIP service.type, hostNetwork), or set rasa.allowUnauthenticatedApi=true if something in front already authenticates callers." -}}
+{{- fail "This release routes traffic to an unauthenticated Rasa HTTP API, model-management endpoints included, because the container starts the API (rasa.enableApi, or --enable-api in args or extraArgs) and no credential reaches the container. Set rasa.authToken or rasa.jwtSecret, or add AUTH_TOKEN / JWT_SECRET via extraEnv (a credential imported through envFrom must be declared there too). Otherwise stop starting the API (rasa.enableApi=false, and no --enable-api in args or extraArgs), stop routing to it (ingress.enabled, a non-ClusterIP service.type, hostNetwork), or set rasa.allowUnauthenticatedApi=true if something in front already authenticates callers." -}}
 {{- end -}}
 {{- end -}}
 
@@ -332,5 +304,19 @@ protection and would otherwise believe they had it.
 {{- if and $hasMin $hasMax -}}
 {{- fail "podDisruptionBudget.minAvailable and podDisruptionBudget.maxUnavailable are mutually exclusive; Kubernetes rejects a PodDisruptionBudget that sets both. Both are unset in the chart defaults, so you have set both explicitly - drop one, or set it to null." -}}
 {{- end -}}
+{{- end -}}
+{{- end -}}
+
+{{/*
+Refuse a non-empty overrideEnv, removed in 3.0.0.
+
+It replaced the whole generated environment, licence and API credentials
+included. Old keys are otherwise ignored, but ignoring this one would drop a
+user's entire custom environment without a word. An empty list renders, so a
+values file that pins it to [] keeps working.
+*/}}
+{{- define "rasa.validateRemovedKeys" -}}
+{{- if .Values.overrideEnv -}}
+{{- fail "overrideEnv was removed in 3.0.0. Add variables with extraEnv. The licence and API credentials come from rasa.license, rasa.authToken and rasa.jwtSecret." -}}
 {{- end -}}
 {{- end -}}

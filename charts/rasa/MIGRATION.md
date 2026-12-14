@@ -55,10 +55,21 @@ rasa:
     secretKey: rasaProLicense   # the key name in your existing Secret
 ```
 
-The default keys for `rasa.authToken` and `rasa.jwtSecret` are now `AUTH_TOKEN`
-and `JWT_SECRET`, if you use them.
-
 ### 3. Give the HTTP API a credential
+
+2.x read `authToken` and `jwtSecret` from the `rasa-secrets` Secret by default.
+3.0.0 sets no credential by default, so a release that relied on those defaults
+upgrades to an API without authentication. To keep the same credentials:
+
+```yaml
+rasa:
+  authToken:
+    secretName: rasa-secrets
+    secretKey: authToken
+  jwtSecret:
+    secretName: rasa-secrets
+    secretKey: jwtSecret
+```
 
 The API stays on (`rasa.enableApi: true`) and has no credential by default. If
 the API is reachable from outside the cluster (an ingress, a non-`ClusterIP`
@@ -101,16 +112,33 @@ path:
 ### 6. Delete the Deployment, then upgrade
 
 The Deployment's label selector changed, and Kubernetes does not allow changing
-it in place, so `helm upgrade` fails until the old Deployment is gone:
+it in place, so `helm upgrade` fails until the old Deployment is gone.
+
+First render the release with your updated values file and check the output:
+
+```console
+helm template my-release oci://europe-west3-docker.pkg.dev/rasa-releases/helm-charts/rasa \
+  --version 3.0.0 -f values.yaml -n my-namespace > rendered.yaml
+grep -n 'rasa-pro-data-pvc' rendered.yaml
+```
+
+If you use persistence, the `grep` must find the claim. If it doesn't, stop:
+`helm upgrade` would delete the claim and, with a `Delete` reclaim policy, its
+data. Fix `persistence` in your values file first.
+
+Then delete the Deployment and upgrade with the same values file and version:
 
 ```console
 kubectl delete deployment my-release-rasa -n my-namespace
-helm upgrade my-release oci://europe-west3-docker.pkg.dev/rasa-releases/helm-charts/rasa -n my-namespace
+helm upgrade my-release oci://europe-west3-docker.pkg.dev/rasa-releases/helm-charts/rasa \
+  --version 3.0.0 -f values.yaml -n my-namespace
 ```
 
 Do not add `--cascade=orphan`: the old pods would keep running outside the
 release and never be cleaned up. If you cannot afford the downtime, install 3.0.0
-as a second release and move traffic over yourself.
+as a second release and move traffic over yourself. With persistence, put it in
+another namespace: the claim name depends only on the namespace, so two releases
+in one namespace would share it.
 
 ## Update your values
 
@@ -137,21 +165,23 @@ without any error, so check your values file against this table.
 
 | 2.x | 3.0.0 |
 |---|---|
-| `rasa.settings.*` | `rasa.*` |
+| `rasa.settings.*` | `rasa.*`, except the five rows below |
+| `rasa.settings.mountModelsVolume` | top level: `mountModelsVolume` |
+| `rasa.settings.credentials`, `rasa.settings.credentialsRaw` | `rasa.integrations`, `rasa.integrationsRaw` |
+| `rasa.settings.endpoints`, `rasa.settings.endpointsRaw` | `rasa.integrations`, `rasa.integrationsRaw` (see [step 1](#1-move-your-endpointsyml-settings-into-rasaintegrations)) |
+| `rasa.settings.useDefaultArgs: false` | `args: []` |
+| `rasa.settings.scheme`, `rasa.settings.ducklingHttpUrl` | removed |
 | `rasaProLicense` | `rasa.license` |
 | `rasa.image`, `rasa.replicaCount`, `rasa.strategy`, `rasa.resources`, `rasa.autoscaling` | top level: `image`, `replicaCount`, `strategy`, `resources`, `autoscaling` |
 | `rasa.service`, `rasa.ingress`, `rasa.persistence`, `rasa.livenessProbe`, `rasa.readinessProbe`, `rasa.lifecycle` | top level |
 | `rasa.nodeSelector`, `rasa.tolerations`, `rasa.affinity`, `rasa.topologySpreadConstraints` | top level |
 | `rasa.podAnnotations`, `rasa.podSecurityContext`, `rasa.containerSecurityContext`, `rasa.serviceAccount`, `rasa.automountServiceAccountToken`, `rasa.terminationGracePeriodSeconds` | top level |
-| `rasa.command`, `rasa.args`, `rasa.extraArgs`, `rasa.overrideEnv`, `rasa.extraEnv`, `rasa.envFrom` | top level |
-| `rasa.initContainers`, `rasa.extraContainers`, `rasa.extraVolumes`, `rasa.extraVolumeMounts`, `rasa.mountModelsVolume` | top level |
-| `additionalArgs`, `additionalEnv`, `additionalContainers` | `extraArgs`, `extraEnv`, `extraContainers` |
-| `volumes`, `volumeMounts` | `extraVolumes`, `extraVolumeMounts` |
+| `rasa.command`, `rasa.args`, `rasa.envFrom`, `rasa.initContainers` | top level |
+| `rasa.overrideEnv` | removed. Add variables with `extraEnv`; the licence and API credentials come from `rasa.license`, `rasa.authToken` and `rasa.jwtSecret`. A non-empty `overrideEnv` fails the render |
+| `rasa.additionalArgs`, `rasa.additionalEnv`, `rasa.additionalContainers` | top level: `extraArgs`, `extraEnv`, `extraContainers` |
+| `rasa.volumes`, `rasa.volumeMounts` | top level: `extraVolumes`, `extraVolumeMounts` |
 | `global.additionalDeploymentLabels` | `global.extraDeploymentLabels` |
-| `rasa.credentials`, `rasa.credentialsRaw` | `rasa.integrations`, `rasa.integrationsRaw` |
-| `rasa.settings.endpoints`, `rasa.settings.endpointsRaw` | `rasa.integrations`, `rasa.integrationsRaw` (see [step 1](#1-move-your-endpointsyml-settings-into-rasaintegrations)) |
-| `useDefaultArgs: false` | `args: []` |
-| `rasa.enabled`, `rasa.scheme`, `rasa.ducklingHttpUrl` | removed |
+| `rasa.enabled` | removed |
 | `actionServer`, `duckling`, `rasaProServices` | removed |
 
 `args` has three states: leave it unset to let the chart build the arguments

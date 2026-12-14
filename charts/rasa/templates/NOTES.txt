@@ -77,7 +77,8 @@ whole 3.0.0 block there buried the access instructions above it.
    Fix it:
      --set rasa.authToken.secretName=rasa-secrets \
      --set rasa.authToken.secretKey=AUTH_TOKEN    # the Secret must hold this key
-   Or --set rasa.enableApi=false (needs a model; rasa run exits without either).
+   Or stop starting the API: --set rasa.enableApi=false and remove any
+   --enable-api from args / extraArgs (needs a model; rasa run exits without either).
    Or --set rasa.allowUnauthenticatedApi=true to accept an open API.
 {{- end }}
 {{- /*

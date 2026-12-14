@@ -1,5 +1,5 @@
 {{- include "rasa.validateApiExposure" . }}
-{{- include "rasa.validateLicense" . }}
+{{- include "rasa.validateRemovedKeys" . }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -97,13 +97,8 @@ spec:
             - name: http
               containerPort: {{ .Values.rasa.port }}
               protocol: TCP
-          {{- if .Values.overrideEnv }}
-          env:
-            {{- toYaml .Values.overrideEnv | nindent 12 }}
-          {{- else }}
           env:
             {{- include "rasa.containers.env" . | trim | nindent 12 }}
-          {{- end }}
           {{- if .Values.envFrom }}
           envFrom:
             {{- toYaml .Values.envFrom | nindent 12 }}

@@ -49,7 +49,7 @@ app.kubernetes.io/version: {{ .Chart.AppVersion | quote }}
 Selector labels for Rasa OSS/Plus
 */}}
 {{- define "rasa.selectorLabels" -}}
-app.kubernetes.io/name: {{ include "rasa.name" . }}
+app.kubernetes.io/name: {{ include "rasa.name" . | quote }}
 app.kubernetes.io/instance: {{ .Release.Name }}
 {{- end }}
 
@@ -118,15 +118,27 @@ Determine rasa server to run with arguments
 {{/*
 Report whether the chart itself starts the Rasa HTTP API.
 
-enableApi alone does not answer this: --enable-api is only rendered when the
-chart builds the arguments, which it skips when rasa.args is set. rasa.command
-is deliberately not part of this — command and args render independently, so
-overriding the entrypoint leaves --enable-api in place. Arguments you supply
-yourself are opaque, so an --enable-api inside rasa.args or extraArgs is
-invisible here.
+The arguments the container gets decide it, mirroring deployment.yaml: with
+args set, only args render; otherwise the chart builds them, with --enable-api
+when rasa.enableApi is true, and appends extraArgs. An --enable-api entry in
+whichever list renders counts. rasa.command is deliberately not part of this —
+command and args render independently, so overriding the entrypoint leaves
+--enable-api in place.
 */}}
 {{- define "rasa.apiServed" -}}
-{{- if and .Values.rasa.enableApi (kindIs "invalid" .Values.args) -}}
+{{- $served := false -}}
+{{- $userArgs := .Values.extraArgs -}}
+{{- if kindIs "invalid" .Values.args -}}
+{{-   $served = .Values.rasa.enableApi -}}
+{{- else -}}
+{{-   $userArgs = .Values.args -}}
+{{- end -}}
+{{- range ($userArgs | default list) -}}
+{{-   if contains "--enable-api" (toString .) -}}
+{{-     $served = true -}}
+{{-   end -}}
+{{- end -}}
+{{- if $served -}}
 true
 {{- end -}}
 {{- end -}}
@@ -134,22 +146,18 @@ true
 {{/*
 Report whether an API credential reaches the container.
 
-rasa.overrideEnv replaces the generated environment block, so it decides which
-list to scan: a token in extraEnv is discarded as soon as overrideEnv is
-non-empty, and an authToken or jwtSecret with it. Both this and deployment.yaml
-test truthiness, so an empty overrideEnv keeps the generated block in both.
-envFrom is opaque at render time and counts as authenticated rather than
-blocking a legitimate install.
+rasa.authToken / rasa.jwtSecret, or an AUTH_TOKEN / JWT_SECRET entry in
+extraEnv. envFrom is opaque at render time, so it does not count: a credential
+imported through envFrom must also be declared in one of those.
 */}}
 {{- define "rasa.apiAuthenticated" -}}
 {{- $named := false -}}
-{{- $env := .Values.overrideEnv | default (.Values.extraEnv | default list) -}}
-{{- range $env -}}
+{{- range (.Values.extraEnv | default list) -}}
 {{-   if or (eq .name "AUTH_TOKEN") (eq .name "JWT_SECRET") -}}
 {{-     $named = true -}}
 {{-   end -}}
 {{- end -}}
-{{- if or $named .Values.envFrom (and (or .Values.rasa.authToken .Values.rasa.jwtSecret) (not .Values.overrideEnv)) -}}
+{{- if or $named .Values.rasa.authToken .Values.rasa.jwtSecret -}}
 true
 {{- end -}}
 {{- end -}}
@@ -191,32 +199,9 @@ Composed from the two predicates above rather than repeating their conditions,
 so the NOTES warning and this refusal cannot drift apart: anything that fails
 here also warns, and the warning is strictly the wider set.
 */}}
-{{/*
-Refuse an install that would run Rasa Pro without a licence.
-
-overrideEnv replaces the generated environment, which is the only thing
-carrying the licence, so adding one variable used to drop it silently.
-Matches either env name rasa accepts: RASA_LICENSE, or the legacy
-RASA_PRO_LICENSE. The Secret key behind it (rasa.license.secretKey) is
-arbitrary and not inspected. extraEnv is additive, so it is not checked.
-*/}}
-{{- define "rasa.validateLicense" -}}
-{{- if .Values.overrideEnv -}}
-{{- $declared := false -}}
-{{- range .Values.overrideEnv -}}
-{{-   if or (eq .name "RASA_LICENSE") (eq .name "RASA_PRO_LICENSE") -}}
-{{-     $declared = true -}}
-{{-   end -}}
-{{- end -}}
-{{- if not $declared -}}
-{{- fail "overrideEnv replaces the generated environment, so rasa.license is discarded and Rasa Pro starts unlicensed. Add a RASA_LICENSE entry to overrideEnv, or use extraEnv, which adds instead of replacing." -}}
-{{- end -}}
-{{- end -}}
-{{- end -}}
-
 {{- define "rasa.validateApiExposure" -}}
 {{- if and (include "rasa.apiUnauthenticated" .) (include "rasa.apiRouted" .) -}}
-{{- fail "This release routes traffic to an unauthenticated Rasa HTTP API, model-management endpoints included, because rasa.enableApi is true and no credential reaches the container. Set rasa.authToken or rasa.jwtSecret (overrideEnv discards both, since it replaces the generated environment), or add AUTH_TOKEN / JWT_SECRET via overrideEnv, extraEnv or envFrom. Otherwise set rasa.enableApi=false, stop routing to it (ingress.enabled, a non-ClusterIP service.type, hostNetwork), or set rasa.allowUnauthenticatedApi=true if something in front already authenticates callers." -}}
+{{- fail "This release routes traffic to an unauthenticated Rasa HTTP API, model-management endpoints included, because the container starts the API (rasa.enableApi, or --enable-api in args or extraArgs) and no credential reaches the container. Set rasa.authToken or rasa.jwtSecret, or add AUTH_TOKEN / JWT_SECRET via extraEnv (a credential imported through envFrom must be declared there too). Otherwise stop starting the API (rasa.enableApi=false, and no --enable-api in args or extraArgs), stop routing to it (ingress.enabled, a non-ClusterIP service.type, hostNetwork), or set rasa.allowUnauthenticatedApi=true if something in front already authenticates callers." -}}
 {{- end -}}
 {{- end -}}
 
@@ -244,7 +229,7 @@ Usage: include "rasa.mergedConfig" (dict "structured" ... "raw" ... "field" "int
 {{-   end -}}
 {{- end -}}
 {{- if .structured -}}
-{{-   $merged = merge (deepCopy .structured) $merged -}}
+{{-   $merged = mustMergeOverwrite $merged (deepCopy .structured) -}}
 {{- end -}}
 {{- if $merged -}}
 {{- toYaml $merged -}}
@@ -277,6 +262,11 @@ the operator sees "hosts is empty" while looking at a block describing hosts.
 {{- $why = printf " These keys are not chart values, so they were ignored: %s. Use ingress.className rather than ingressClassName; the chart builds the rest of the spec itself." (join ", " $raw) -}}
 {{- end -}}
 {{- fail (printf "ingress.enabled is true but ingress.hosts is empty, so the ingress would route nothing.%s\n\n  hosts:\n    - host: my.example.com\n      paths:                       # backend is this release's Service\n        - {path: /, pathType: Prefix}\n      extraPaths:                  # backend is whatever you name\n        - {path: /other, pathType: Prefix, serviceName: other-svc, servicePort: 8080}\n\nOr set ingress.enabled=false and route to the Service yourself." $why) -}}
+{{- end -}}
+{{- range .Values.ingress.hosts -}}
+{{-   if not (or .paths .extraPaths) -}}
+{{-     fail (printf "ingress.hosts entry %q has neither paths nor extraPaths, so its rule would route nothing and Kubernetes rejects it. Add at least one entry to paths (backend: this release's Service) or extraPaths." (toString .host)) -}}
+{{-   end -}}
 {{- end -}}
 {{- end -}}
 
@@ -314,5 +304,19 @@ protection and would otherwise believe they had it.
 {{- if and $hasMin $hasMax -}}
 {{- fail "podDisruptionBudget.minAvailable and podDisruptionBudget.maxUnavailable are mutually exclusive; Kubernetes rejects a PodDisruptionBudget that sets both. Both are unset in the chart defaults, so you have set both explicitly - drop one, or set it to null." -}}
 {{- end -}}
+{{- end -}}
+{{- end -}}
+
+{{/*
+Refuse a non-empty overrideEnv, removed in 3.0.0.
+
+It replaced the whole generated environment, licence and API credentials
+included. Old keys are otherwise ignored, but ignoring this one would drop a
+user's entire custom environment without a word. An empty list renders, so a
+values file that pins it to [] keeps working.
+*/}}
+{{- define "rasa.validateRemovedKeys" -}}
+{{- if .Values.overrideEnv -}}
+{{- fail "overrideEnv was removed in 3.0.0. Add variables with extraEnv. The licence and API credentials come from rasa.license, rasa.authToken and rasa.jwtSecret." -}}
 {{- end -}}
 {{- end -}}

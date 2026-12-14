@@ -408,7 +408,8 @@ rasa:
             model: gpt-4o
             api_key: ${OPENAI_API_KEY}
     channels:
-      - name: rest
+      rest:
+        enabled: true
 ```
 
 > **Warning:** this mount **replaces** the `integrations.yml` inside your trained project. Supply the whole file, including the group `agent.yml` names in `orchestrator.model_group`, or the server fails validation at startup.
@@ -574,6 +575,14 @@ initContainers:
     command: ["/bin/sh", "-c"]
     args:
       - wget https://my-model-server.example.com/models/model.tar.gz -O /app/builds/model.tar.gz
+    securityContext:         # required in namespaces enforcing the restricted standard
+      runAsNonRoot: true
+      runAsUser: 1001        # same UID as the Rasa image, so Rasa can read the file
+      allowPrivilegeEscalation: false
+      capabilities:
+        drop: [ALL]
+      seccompProfile:
+        type: RuntimeDefault
     volumeMounts:
       - mountPath: /app/builds
         name: models
@@ -584,6 +593,10 @@ initContainers:
 To expose the Rasa API externally, enable the ingress resource. The example below uses nginx with TLS managed by cert-manager:
 
 ```yaml
+rasa:
+  authToken:                 # an exposed API needs a credential
+    secretName: rasa-secrets
+    secretKey: AUTH_TOKEN
 ingress:
   enabled: true
   className: "nginx"
@@ -600,6 +613,9 @@ ingress:
         - rasa.example.com
 ```
 
+If the ingress itself authenticates callers, set `rasa.allowUnauthenticatedApi: true`
+instead of a token. See [Configuring API Authentication](#configuring-api-authentication).
+
 #### Shared ingress settings
 
 The `global` block carries three ingress settings so an ingress class, a set of annotations and a host can be declared once instead of being repeated:
@@ -612,11 +628,11 @@ global:
   ingressHost: rasa.example.com
 ```
 
-`global.ingressClassName` and `global.ingressAnnotations` are defaults that `rasa.ingress` overrides. A non-empty `rasa.ingress.className` wins outright, and `rasa.ingress.annotations` wins per key while non-conflicting global annotations still merge in.
+`global.ingressClassName` and `global.ingressAnnotations` are defaults that `ingress` overrides. A non-empty `ingress.className` wins outright, and `ingress.annotations` wins per key while non-conflicting global annotations still merge in.
 
-> **Note:** `global.ingressHost` behaves differently. It overrides `rasa.ingress.hosts[*].host` instead of falling back to it, so leave it unset if you need per-host values.
+> **Note:** `global.ingressHost` behaves differently. It overrides `ingress.hosts[*].host` instead of falling back to it, so leave it unset if you need per-host values.
 
-`global.ingressHost` sets the ingress rule host and nothing else. TLS is a separate list that the chart does not derive from it, so a single-host deployment repeats the hostname under `rasa.ingress.tls`:
+`global.ingressHost` sets the ingress rule host and nothing else. TLS is a separate list that the chart does not derive from it, so a single-host deployment repeats the hostname under `ingress.tls`:
 
 ```yaml
 global:
@@ -628,7 +644,7 @@ ingress:
         - rasa.example.com
 ```
 
-Keep the two in sync. If `global.ingressHost` changes and `rasa.ingress.tls[*].hosts` is left behind, the chart still renders and applies without complaint: the ingress serves the new host while the TLS section claims the old one, so the controller finds no certificate matching the host it serves and falls back to its default. The symptom is a browser certificate warning rather than a Helm error, which makes it easy to miss.
+Keep the two in sync. If `global.ingressHost` changes and `ingress.tls[*].hosts` is left behind, the chart still renders and applies without complaint: the ingress serves the new host while the TLS section claims the old one, so the controller finds no certificate matching the host it serves and falls back to its default. The symptom is a browser certificate warning rather than a Helm error, which makes it easy to miss.
 
 Because Helm propagates `global` down the dependency tree after user overrides are merged, a parent chart that bundles this one can set these under its own `global` block and have them reach this chart.
 
@@ -688,7 +704,7 @@ topologySpreadConstraints:
     whenUnsatisfiable: DoNotSchedule
     labelSelector:
       matchLabels:
-        app.kubernetes.io/name: my-release-rasa
+        app.kubernetes.io/name: rasa
         app.kubernetes.io/instance: my-release
 ```
 
@@ -717,7 +733,7 @@ A shared `podLabels` key is preferable to selecting on `app.kubernetes.io/instan
           - key: app.kubernetes.io/name
             operator: In
             values:
-              - my-release-rasa
+              - rasa
               - my-action-server
 ```
 
@@ -739,8 +755,11 @@ budget carrying both:
 ```yaml
 podDisruptionBudget:
   enabled: true
-  minAvailable: 2
+  minAvailable: 1
 ```
+
+Keep `minAvailable` below the replica count. With `replicaCount: 2`,
+`minAvailable: 2` allows no evictions at all, so every node drain blocks.
 
 > **Warning:** the chart **refuses to render** a budget when the release can run
 > on a single replica — `replicaCount: 1` with autoscaling off, or

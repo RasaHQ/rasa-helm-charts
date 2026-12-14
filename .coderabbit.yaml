@@ -1,0 +1,30 @@
+# yaml-language-server: $schema=https://www.coderabbit.ai/integrations/schema.v2.json
+# Set "Configuration source: Default branch" in this repo's CodeRabbit settings, so every PR is
+# reviewed with this file as it is on main, never a PR's own copy.
+reviews:
+  profile: chill
+  # Same as the IDP and internal-demos repos.
+  suggested_labels: false
+  # The GitHub Pages site layout, not chart code.
+  path_filters:
+    - "!_layouts/**"
+  auto_review:
+    drafts: false
+    # Bot PRs: Renovate dependency bumps (both author forms, as IDP lists them, until a skipped PR
+    # shows which one matches) and rasabot, whose only PRs are the Helm index update from
+    # chart-release-github-pages.yml.
+    ignore_usernames:
+      - renovate[bot]
+      - app/renovate
+      - rasabot
+  # Off during the CodeRabbit trial: on IDP any repo-level pre-merge config failed every review with
+  # "Consumption pre-merge execution is not available yet" (2026-12-10). Re-enable once fixed.
+  pre_merge_checks:
+    docstrings:
+      mode: "off"
+    title:
+      mode: "off"
+    description:
+      mode: "off"
+    issue_assessment:
+      mode: "off"

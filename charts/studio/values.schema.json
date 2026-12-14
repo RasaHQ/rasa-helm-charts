@@ -305,6 +305,7 @@
     "app": {
       "description": "Studio App component configuration",
       "type": "object",
+      "required": ["authSecret", "encryptionKey", "previewEventsSecret"],
       "properties": {
         "replicaCount": {
           "description": "Number of app replicas",
@@ -336,6 +337,18 @@
               "description": "Initial admin bootstrap password \u2014 secret reference. Read only when email is set; the user must choose a new password on first login.",
               "$ref": "#/definitions/secretRef"
             }
+          },
+          "if": {
+            "properties": {
+              "email": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": ["email"]
+          },
+          "then": {
+            "required": ["password"]
           },
           "additionalProperties": false
         },

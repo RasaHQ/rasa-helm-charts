@@ -11,11 +11,11 @@ data:
     {{- end }}
     {{- range $key, $value := .Values.app.webClient.config }}
     {{- if or (hasPrefix "FEATURE_FLAG_" $key) (eq $key "RASA_PRO_ENABLED") }}
-    window.{{ $key }} = {{ $value | quote }};
+    window[{{ $key | toJson }}] = {{ $value | quote }};
     {{- end }}
     {{- end }}
-    {{- with .Values.app.webClient.config.CURRENT_VERSION_NUMBER }}
-    window.CURRENT_VERSION_NUMBER = {{ . | quote | trim }};
+    {{- if hasKey (.Values.app.webClient.config | default dict) "CURRENT_VERSION_NUMBER" }}
+    window.CURRENT_VERSION_NUMBER = {{ .Values.app.webClient.config.CURRENT_VERSION_NUMBER | quote | trim }};
     {{- else }}
     window.CURRENT_VERSION_NUMBER = {{ .Values.tag | default .Chart.AppVersion | quote | trim }};
     {{- end }}

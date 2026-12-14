@@ -139,6 +139,9 @@ spec:
       {{- if .Values.app.extraContainers }}
         {{- toYaml .Values.app.extraContainers | nindent 8 }}
       {{- end }}
+      {{- if and (eq $mode "colocated") .Values.eventIngestion.extraContainers }}
+        {{- toYaml .Values.eventIngestion.extraContainers | nindent 8 }}
+      {{- end }}
       {{- include "studio.app.scheduling" . | nindent 6 }}
       volumes:
         - name: web-client-config

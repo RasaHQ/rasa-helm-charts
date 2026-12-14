@@ -135,7 +135,7 @@ Return annotations for ingress, combining global and per-service annotations for
 {{- $additional := .Values.app.ingress.extraAnnotations | default dict | deepCopy }}
 {{- /* Component wins on key conflicts: global.ingressAnnotations is a baseline
        applied to every ingress, per-ingress annotations are local exceptions. */ -}}
-{{- $annotations := merge $additional $global -}}
+{{- $annotations := mergeOverwrite $global $additional -}}
 {{- if $annotations -}}
 annotations:
   {{- toYaml $annotations | nindent 2 }}
@@ -178,56 +178,40 @@ Return image repository with tag and image name for Event Ingestion
 
 
 {{/*
-Studio App pod scheduling configuration
+Studio App pod scheduling configuration: each app.* key wins, else the
+config.* default. Whole-key replacement, never merged.
 */}}
 {{- define "studio.app.scheduling" -}}
-{{- if .Values.config.nodeSelector }}
+{{- with (.Values.app.nodeSelector | default .Values.config.nodeSelector) }}
 nodeSelector:
-  {{- .Values.config.nodeSelector | toYaml | nindent 2 }}
-{{- else if .Values.app.nodeSelector }}
-nodeSelector:
-  {{- .Values.app.nodeSelector | toYaml | nindent 2 }}
+  {{- toYaml . | nindent 2 }}
 {{- end }}
-{{- if .Values.config.affinity }}
+{{- with (.Values.app.affinity | default .Values.config.affinity) }}
 affinity:
-  {{- .Values.config.affinity | toYaml | nindent 2 }}
-{{- else if .Values.app.affinity }}
-affinity:
-  {{- .Values.app.affinity | toYaml | nindent 2 }}
+  {{- toYaml . | nindent 2 }}
 {{- end }}
-{{- if .Values.config.tolerations }}
+{{- with (.Values.app.tolerations | default .Values.config.tolerations) }}
 tolerations:
-  {{- .Values.config.tolerations | toYaml | nindent 2 }}
-{{- else if .Values.app.tolerations }}
-tolerations:
-  {{- .Values.app.tolerations | toYaml | nindent 2 }}
+  {{- toYaml . | nindent 2 }}
 {{- end }}
 {{- end }}
 
 {{/*
-Event Ingestion pod scheduling configuration
+Event Ingestion pod scheduling configuration: each eventIngestion.* key wins,
+else the config.* default. Whole-key replacement, never merged.
 */}}
 {{- define "studio.eventIngestion.scheduling" -}}
-{{- if .Values.config.nodeSelector }}
+{{- with (.Values.eventIngestion.nodeSelector | default .Values.config.nodeSelector) }}
 nodeSelector:
-  {{- .Values.config.nodeSelector | toYaml | nindent 2 }}
-{{- else if .Values.eventIngestion.nodeSelector }}
-nodeSelector:
-  {{- .Values.eventIngestion.nodeSelector | toYaml | nindent 2 }}
+  {{- toYaml . | nindent 2 }}
 {{- end }}
-{{- if .Values.config.affinity }}
+{{- with (.Values.eventIngestion.affinity | default .Values.config.affinity) }}
 affinity:
-  {{- .Values.config.affinity | toYaml | nindent 2 }}
-{{- else if .Values.eventIngestion.affinity }}
-affinity:
-  {{- .Values.eventIngestion.affinity | toYaml | nindent 2 }}
+  {{- toYaml . | nindent 2 }}
 {{- end }}
-{{- if .Values.config.tolerations }}
+{{- with (.Values.eventIngestion.tolerations | default .Values.config.tolerations) }}
 tolerations:
-  {{- .Values.config.tolerations | toYaml | nindent 2 }}
-{{- else if .Values.eventIngestion.tolerations }}
-tolerations:
-  {{- .Values.eventIngestion.tolerations | toYaml | nindent 2 }}
+  {{- toYaml . | nindent 2 }}
 {{- end }}
 {{- end }}
 
@@ -252,29 +236,21 @@ tolerations:
 {{- end }}
 
 {{/*
-Studio App migration pod scheduling configuration
+Studio App migration pod scheduling configuration: each app.migration.* key
+wins, else the config.* default. Whole-key replacement, never merged.
 */}}
 {{- define "studio.app.migration.scheduling" -}}
-{{- if .Values.config.nodeSelector }}
+{{- with (.Values.app.migration.nodeSelector | default .Values.config.nodeSelector) }}
 nodeSelector:
-  {{- .Values.config.nodeSelector | toYaml | nindent 2 }}
-{{- else if .Values.app.migration.nodeSelector }}
-nodeSelector:
-  {{- .Values.app.migration.nodeSelector | toYaml | nindent 2 }}
+  {{- toYaml . | nindent 2 }}
 {{- end }}
-{{- if .Values.config.affinity }}
+{{- with (.Values.app.migration.affinity | default .Values.config.affinity) }}
 affinity:
-  {{- .Values.config.affinity | toYaml | nindent 2 }}
-{{- else if .Values.app.migration.affinity }}
-affinity:
-  {{- .Values.app.migration.affinity | toYaml | nindent 2 }}
+  {{- toYaml . | nindent 2 }}
 {{- end }}
-{{- if .Values.config.tolerations }}
+{{- with (.Values.app.migration.tolerations | default .Values.config.tolerations) }}
 tolerations:
-  {{- .Values.config.tolerations | toYaml | nindent 2 }}
-{{- else if .Values.app.migration.tolerations }}
-tolerations:
-  {{- .Values.app.migration.tolerations | toYaml | nindent 2 }}
+  {{- toYaml . | nindent 2 }}
 {{- end }}
 {{- end }}
 
@@ -282,7 +258,7 @@ tolerations:
 Rasa Pro fullname: <studio.fullname>-rasa-pro
 */}}
 {{- define "studio.rasaPro.fullname" -}}
-{{- printf "%s-rasa-pro" (include "studio.fullname" .) -}}
+{{- printf "%s-rasa-pro" (include "studio.fullname" .) | trunc 63 | trimSuffix "-" -}}
 {{- end -}}
 
 {{/*
@@ -342,7 +318,7 @@ global.ingressAnnotations on key conflicts, as for the Studio App.
 {{- define "studio.rasaPro.ingress.annotations" -}}
 {{- $global := dig "ingressAnnotations" (dict) (.Values.global | default dict) | default dict | deepCopy }}
 {{- $additional := .Values.rasaPro.ingress.extraAnnotations | default dict | deepCopy }}
-{{- $annotations := merge $additional $global -}}
+{{- $annotations := mergeOverwrite $global $additional -}}
 {{- if $annotations -}}
 annotations:
   {{- toYaml $annotations | nindent 2 }}
@@ -436,17 +412,80 @@ server-side apply and are ambiguous).
 {{- end -}}
 
 {{/*
-app.env must not re-declare a secret the chart sets on the app: a duplicate
-name breaks server-side apply, and the app and Rasa Pro could read different
-STUDIO_EVENTS_CLIENT_SECRET values.
+Fail when a user env list re-declares a variable the chart already emits for
+that workload: a duplicate name breaks server-side apply and is ambiguous.
+Context is a dict: env (the user list), owned (name -> hint), path (values path).
+*/}}
+{{- define "studio.env.checkOwned" -}}
+{{- range (.env | default list) -}}
+{{- $name := toString .name -}}
+{{- if hasKey $.owned $name -}}
+{{- fail (printf "%s declares %s, which the chart sets itself. %s" $.path $name (get $.owned $name)) -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+
+{{/*
+User env lists must not re-declare chart-owned variables of their workload.
+The owned names mirror what the templates emit: the database block, the fixed
+secrets and URLs, and the conditional blocks only when they render. Variables
+the chart lets users override (RASA_PRO_URL, the telemetry switches) are owned
+only for eventIngestion.env in colocated mode, which has no override path.
 */}}
 {{- define "studio.app.validate" -}}
-{{- $owned := dict "STUDIO_ENCRYPTION_KEY" "app.encryptionKey" "STUDIO_EVENTS_CLIENT_SECRET" "app.previewEventsSecret" -}}
-{{- range (.Values.app.env | default list) -}}
-{{- $name := toString .name -}}
-{{- with get $owned $name -}}
-{{- fail (printf "app.env declares %s, which the chart sets itself. Set it with %s instead" $name .) -}}
+{{- $fixed := "The chart fixes its value, so remove it" -}}
+{{- $db := dict -}}
+{{- range (include "studio.database.env" . | fromYamlArray) -}}
+{{- $_ := set $db .name "Set it with config.database instead" -}}
 {{- end -}}
+{{- $role := dict "STUDIO_ROLE" $fixed -}}
+{{- $app := mergeOverwrite (deepCopy $db) $role (dict
+  "WEB_CLIENT_URL" $fixed
+  "BETTER_AUTH_BASE_URL" $fixed
+  "ENABLE_EVENT_INGESTION" $fixed
+  "AUTH_SECRET" "Set it with app.authSecret instead"
+  "STUDIO_ENCRYPTION_KEY" "Set it with app.encryptionKey instead"
+  "STUDIO_EVENTS_CLIENT_SECRET" "Set it with app.previewEventsSecret instead") -}}
+{{- if .Values.app.initialAdmin.email -}}
+{{- $_ := set $app "INITIAL_ADMIN_EMAIL" "Set it with app.initialAdmin.email instead" -}}
+{{- $_ := set $app "INITIAL_ADMIN_PASSWORD" "Set it with app.initialAdmin.password instead" -}}
+{{- end -}}
+{{- if .Values.app.github -}}
+{{- range (list "GITHUB_APP_ID" "GITHUB_APP_INSTALLATION_ID" "GITHUB_APP_PRIVATE_KEY") -}}
+{{- $_ := set $app . "Set it with app.github instead" -}}
+{{- end -}}
+{{- end -}}
+{{- $mode := include "studio.eventIngestion.mode" . -}}
+{{- $kafka := .Values.eventIngestion.kafkaClientId -}}
+{{- if and (eq $mode "colocated") $kafka -}}
+{{- $_ := set $app "KAFKA_CLIENT_ID" "Set it with eventIngestion.kafkaClientId instead" -}}
+{{- end -}}
+{{- include "studio.env.checkOwned" (dict "env" .Values.app.env "owned" $app "path" "app.env") -}}
+{{- if eq $mode "colocated" -}}
+{{- $names := list -}}
+{{- range (.Values.app.env | default list) -}}
+{{- $names = append $names (toString .name) -}}
+{{- end -}}
+{{- $colo := deepCopy $app -}}
+{{- if and .Values.rasaPro.enabled (not (has "RASA_PRO_URL" $names)) -}}
+{{- $_ := set $colo "RASA_PRO_URL" "Set it in app.env instead" -}}
+{{- end -}}
+{{- range (list "STUDIO_TELEMETRY_ENABLED" "STUDIO_USER_ID_TELEMETRY_ENABLED") -}}
+{{- if not (has . $names) -}}
+{{- $_ := set $colo . "Set it with app.telemetry, or in app.env, instead" -}}
+{{- end -}}
+{{- end -}}
+{{- include "studio.env.checkOwned" (dict "env" .Values.eventIngestion.env "owned" $colo "path" "eventIngestion.env") -}}
+{{- end -}}
+{{- if eq $mode "separate" -}}
+{{- $sep := mergeOverwrite (deepCopy $db) $role -}}
+{{- if $kafka -}}
+{{- $_ := set $sep "KAFKA_CLIENT_ID" "Set it with eventIngestion.kafkaClientId instead" -}}
+{{- end -}}
+{{- include "studio.env.checkOwned" (dict "env" .Values.eventIngestion.env "owned" $sep "path" "eventIngestion.env") -}}
+{{- end -}}
+{{- if .Values.app.migration.enabled -}}
+{{- include "studio.env.checkOwned" (dict "env" .Values.app.migration.env "owned" (mergeOverwrite (deepCopy $db) $role) "path" "app.migration.env") -}}
 {{- end -}}
 {{- end -}}
 

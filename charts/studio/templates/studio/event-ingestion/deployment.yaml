@@ -66,12 +66,10 @@ spec:
             {{- include "studio.database.env" . | nindent 12 }}
             - name: STUDIO_ROLE
               value: "ingestion"
+            {{- with .Values.eventIngestion.kafkaClientId }}
             - name: KAFKA_CLIENT_ID
-              {{- if .Values.eventIngestion.kafkaClientId }}
-              value: {{ .Values.eventIngestion.kafkaClientId | quote }}
-              {{- else }}
-              value: "kafka-python-rasa"
-              {{- end }}
+              value: {{ . | quote }}
+            {{- end }}
             {{- with .Values.eventIngestion.env }}
             {{- include "studio.envList" . | nindent 12 }}
             {{- end }}

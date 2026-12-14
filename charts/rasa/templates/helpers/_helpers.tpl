@@ -229,7 +229,7 @@ arbitrary and not inspected. extraEnv is additive, so it is not checked.
 
 {{- define "rasa.validateApiExposure" -}}
 {{- if and (include "rasa.apiUnauthenticated" .) (include "rasa.apiRouted" .) -}}
-{{- fail "This release routes traffic to an unauthenticated Rasa HTTP API, model-management endpoints included, because rasa.enableApi is true and no credential reaches the container. Set rasa.authToken or rasa.jwtSecret (overrideEnv discards both, since it replaces the generated environment), or add AUTH_TOKEN / JWT_SECRET via overrideEnv or extraEnv (a credential imported through envFrom must be declared there too). Otherwise set rasa.enableApi=false, stop routing to it (ingress.enabled, a non-ClusterIP service.type, hostNetwork), or set rasa.allowUnauthenticatedApi=true if something in front already authenticates callers." -}}
+{{- fail "This release routes traffic to an unauthenticated Rasa HTTP API, model-management endpoints included, because the container starts the API (rasa.enableApi, or --enable-api in args or extraArgs) and no credential reaches the container. Set rasa.authToken or rasa.jwtSecret (overrideEnv discards both, since it replaces the generated environment), or add AUTH_TOKEN / JWT_SECRET via overrideEnv or extraEnv (a credential imported through envFrom must be declared there too). Otherwise stop starting the API (rasa.enableApi=false, and no --enable-api in args or extraArgs), stop routing to it (ingress.enabled, a non-ClusterIP service.type, hostNetwork), or set rasa.allowUnauthenticatedApi=true if something in front already authenticates callers." -}}
 {{- end -}}
 {{- end -}}
 

@@ -107,10 +107,6 @@ spec:
             - name: ENABLE_EVENT_INGESTION
               value: {{ if eq $mode "colocated" }}"true"{{ else }}"false"{{ end }}
             {{- if eq $mode "colocated" }}
-            {{- with .Values.eventIngestion.kafkaClientId }}
-            - name: KAFKA_CLIENT_ID
-              value: {{ . | quote }}
-            {{- end }}
             {{- with .Values.eventIngestion.env }}
             {{- include "studio.envList" . | nindent 12 }}
             {{- end }}

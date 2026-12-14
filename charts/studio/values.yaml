@@ -636,48 +636,16 @@ eventIngestion:
     # Applies only when eventIngestion.mode is separate.
     pullPolicy: IfNotPresent
 
-  # -- Extra environment variables for the event
-  # ingestion consumers, in native Kubernetes EnvVar format (name + value or
-  # valueFrom). Injected into the app container when mode is colocated, and into
-  # the sibling ingestion Deployment when mode is separate.
-  # NOTE: a user-supplied list REPLACES this default list wholesale (Helm does not
-  # merge lists) — copy the default entries you want to keep
-  # (KAFKA_TOPIC, KAFKA_DLQ_TOPIC, KAFKA_GROUP_ID, KAFKA_SASL_PASSWORD).
-  # Optional Kafka settings (add as needed):
-  #   - name: KAFKA_BROKER_ADDRESS      # required for ingestion
+  # -- Extra environment variables for the event ingestion consumers, in native
+  # Kubernetes EnvVar format (name + value or valueFrom). Injected into the app
+  # container when mode is colocated, and into the sibling ingestion Deployment
+  # when mode is separate. The chart sets no Kafka variables itself: in colocated
+  # or separate mode, configure the Kafka connection here (secrets via valueFrom or
+  # envFrom). See the README section "Event Ingestion and Kafka" for the variables.
+  # Example:
+  #   - name: KAFKA_BROKER_ADDRESS
   #     value: "kafka.example.com:9092"
-  #   - name: KAFKA_ENABLE_SSL
-  #     value: "true"
-  #   - name: KAFKA_CA_FILE
-  #     value: "/certs/ca.pem"
-  #   - name: KAFKA_KEY_FILE
-  #     value: "/certs/key.pem"
-  #   - name: KAFKA_CERT_FILE
-  #     value: "/certs/cert.pem"
-  #   - name: KAFKA_REJECT_UNAUTHORIZED
-  #     value: "true"
-  #   - name: NODE_TLS_REJECT_UNAUTHORIZED  # allow untrusted certificates ("0" allows)
-  #     value: "0"
-  #   - name: KAFKA_SASL_MECHANISM      # plain, SCRAM-SHA-256 or SCRAM-SHA-512
-  #     value: "plain"
-  #   - name: KAFKA_SASL_USERNAME
-  #     value: "kafka-user"
-  env:
-    # KAFKA_TOPIC: Kafka topic for Rasa Pro assistant events.
-    - name: KAFKA_TOPIC
-      value: "rasa-events"
-    # KAFKA_DLQ_TOPIC: Kafka topic for unprocessed events.
-    - name: KAFKA_DLQ_TOPIC
-      value: "rasa-events-dlq"
-    # KAFKA_GROUP_ID: Kafka consumer group ID for Studio.
-    - name: KAFKA_GROUP_ID
-      value: "studio"
-    # KAFKA_SASL_PASSWORD: SASL password for Kafka authentication.
-    - name: KAFKA_SASL_PASSWORD
-      valueFrom:
-        secretKeyRef:
-          name: studio-secrets
-          key: KAFKA_SASL_PASSWORD
+  env: []
 
   # -- Additional environment variables from ConfigMap or Secret.
   # Example:

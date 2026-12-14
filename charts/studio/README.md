@@ -2,7 +2,7 @@
 
 A Rasa Studio Helm chart for Kubernetes
 
-![Version: 3.0.0-rc.90](https://img.shields.io/badge/Version-3.0.0--rc.90-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square)
+![Version: 3.0.0-rc.91](https://img.shields.io/badge/Version-3.0.0--rc.91-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square)
 
 ## Architecture
 
@@ -72,7 +72,7 @@ You can install the chart from either the OCI registry or the GitHub Helm reposi
 To install the chart with the release name `my-release`:
 
 ```console
-$ helm install my-release oci://europe-west3-docker.pkg.dev/rasa-releases/helm-charts/studio --version 3.0.0-rc.90
+$ helm install my-release oci://europe-west3-docker.pkg.dev/rasa-releases/helm-charts/studio --version 3.0.0-rc.91
 ```
 
 ### Option 2: Install from GitHub Helm Repository
@@ -87,7 +87,7 @@ $ helm repo update
 Then install the chart:
 
 ```console
-$ helm install my-release rasa/studio --version 3.0.0-rc.90
+$ helm install my-release rasa/studio --version 3.0.0-rc.91
 ```
 
 ## Quick Start
@@ -139,13 +139,13 @@ You can pull the chart from either source:
 ### From OCI Registry:
 
 ```console
-$ helm pull oci://europe-west3-docker.pkg.dev/rasa-releases/helm-charts/studio --version 3.0.0-rc.90
+$ helm pull oci://europe-west3-docker.pkg.dev/rasa-releases/helm-charts/studio --version 3.0.0-rc.91
 ```
 
 ### From GitHub Helm Repository:
 
 ```console
-$ helm pull rasa/studio --version 3.0.0-rc.90
+$ helm pull rasa/studio --version 3.0.0-rc.91
 ```
 
 ## General Configuration
@@ -795,18 +795,37 @@ With `"https"`, better-auth sets the `Secure` flag on session cookies, and Studi
 
 ## Event Ingestion and Kafka
 
-The event-ingestion component consumes Rasa Pro conversation events from a Kafka broker. Configure the connection via environment variables:
+The event-ingestion component consumes Rasa Pro conversation events from a Kafka broker. The chart sets no Kafka variables itself: they apply only when `eventIngestion.mode` is `colocated` or `separate`, and you supply all of them in `eventIngestion.env` (or via `eventIngestion.envFrom` for secrets).
+
+| Variable | What it is | App default | How to set |
+| --- | --- | --- | --- |
+| **Required** | | | |
+| `KAFKA_BROKER_ADDRESS` | Kafka broker address | `localhost:9092` (never works in-cluster) | `env` value |
+| **Optional** | | | |
+| `KAFKA_TOPIC` | Topic for Rasa Pro assistant events; must match the topic the Rasa Pro producer publishes to | `rasa-events` | `env` value |
+| `KAFKA_DLQ_TOPIC` | Topic for unprocessed events | `rasa-events-dlq` | `env` value |
+| `KAFKA_GROUP_ID` | Consumer group ID for Studio | `studio` | `env` value |
+| `KAFKA_CLIENT_ID` | Kafka client ID | `kafka-python-rasa` | `env` value |
+| `KAFKA_SASL_MECHANISM` | SASL mechanism: `plain`, `SCRAM-SHA-256` or `SCRAM-SHA-512` | empty (no SASL) | `env` value |
+| `KAFKA_SASL_USERNAME` | SASL username | set when SASL is used | `env` value |
+| `KAFKA_SASL_PASSWORD` | SASL password | set when SASL is used | `secretKeyRef` via `env`, or a Secret via `envFrom` |
+| `KAFKA_ENABLE_SSL` | Enable TLS | `false` | `env` value |
+| `KAFKA_REJECT_UNAUTHORIZED` | Reject untrusted broker certificates | `true` | `env` value |
+| `KAFKA_CA_FILE` | Path to the CA certificate | empty | `env` value; mount the file via `eventIngestion.volumes` / `volumeMounts` |
+| `KAFKA_CERT_FILE` | Path to the client certificate | empty | `env` value; mount the file via `eventIngestion.volumes` / `volumeMounts` |
+| `KAFKA_KEY_FILE` | Path to the client key | empty | `env` value; mount the file via `eventIngestion.volumes` / `volumeMounts` |
+
+Set the topic, DLQ topic and group ID only to override the defaults. Set `KAFKA_SASL_USERNAME` and `KAFKA_SASL_PASSWORD` whenever `KAFKA_SASL_MECHANISM` is set.
+
+Minimal example:
 
 ```yaml
 eventIngestion:
+  mode: colocated
   env:
     - name: KAFKA_BROKER_ADDRESS
       value: "kafka-broker:9092"
-    - name: KAFKA_TOPIC
-      value: "rasa-events"
 ```
-
-> **Note:** A user-supplied `env` list replaces the chart defaults wholesale — always carry over `KAFKA_TOPIC`, `KAFKA_DLQ_TOPIC`, `KAFKA_GROUP_ID`, `KAFKA_SASL_PASSWORD`.
 
 ### SASL Authentication
 
@@ -832,13 +851,19 @@ eventIngestion:
       value: "studio"
 ```
 
-> **Note:** A user-supplied `env` list replaces the chart defaults wholesale — always carry over `KAFKA_TOPIC`, `KAFKA_DLQ_TOPIC`, `KAFKA_GROUP_ID`, `KAFKA_SASL_PASSWORD`.
-
 ### SSL/TLS
 
 ```yaml
 eventIngestion:
   env:
+    - name: KAFKA_BROKER_ADDRESS
+      value: "kafka.example.com:9093"
+    - name: KAFKA_TOPIC
+      value: "rasa-events"
+    - name: KAFKA_DLQ_TOPIC
+      value: "rasa-events-dlq"
+    - name: KAFKA_GROUP_ID
+      value: "studio"
     - name: KAFKA_ENABLE_SSL
       value: "true"
     - name: KAFKA_REJECT_UNAUTHORIZED
@@ -853,8 +878,6 @@ eventIngestion:
     - name: KAFKA_KEY_FILE
       value: "/etc/ssl/kafka/tls.key"
 ```
-
-> **Note:** A user-supplied `env` list replaces the chart defaults wholesale — always carry over `KAFKA_TOPIC`, `KAFKA_DLQ_TOPIC`, `KAFKA_GROUP_ID`, `KAFKA_SASL_PASSWORD`.
 
 Set `eventIngestion.mode` to `disabled` (default), `colocated`, or `separate`. `disabled` runs no Kafka consumer, and Mantle agents send events to Studio's `/api/events` over HTTP. `colocated` runs the consumer in the app pod; `separate` deploys a dedicated workload. Do not run dual consumers—the chart fails validation when configuration would do so.
 
@@ -1106,7 +1129,7 @@ deletes the 2.x Rasa Pro volume.
 | eventIngestion.autoscaling.maxReplicas | int | Maximum number of replicas. Applies only when eventIngestion.mode is separate. | `100` |
 | eventIngestion.autoscaling.minReplicas | int | Minimum number of replicas. Applies only when eventIngestion.mode is separate. | `1` |
 | eventIngestion.autoscaling.targetCPUUtilizationPercentage | int | Target CPU utilization percentage. Applies only when eventIngestion.mode is separate. | `80` |
-| eventIngestion.env | list | Extra environment variables for the event ingestion consumers, in native Kubernetes EnvVar format (name + value or valueFrom). Injected into the app container when mode is colocated, and into the sibling ingestion Deployment when mode is separate. NOTE: a user-supplied list REPLACES this default list wholesale (Helm does not merge lists) — copy the default entries you want to keep (KAFKA_TOPIC, KAFKA_DLQ_TOPIC, KAFKA_GROUP_ID, KAFKA_SASL_PASSWORD). Optional Kafka settings (add as needed):   - name: KAFKA_BROKER_ADDRESS      # required for ingestion     value: "kafka.example.com:9092"   - name: KAFKA_ENABLE_SSL     value: "true"   - name: KAFKA_CA_FILE     value: "/certs/ca.pem"   - name: KAFKA_KEY_FILE     value: "/certs/key.pem"   - name: KAFKA_CERT_FILE     value: "/certs/cert.pem"   - name: KAFKA_REJECT_UNAUTHORIZED     value: "true"   - name: NODE_TLS_REJECT_UNAUTHORIZED  # allow untrusted certificates ("0" allows)     value: "0"   - name: KAFKA_SASL_MECHANISM      # plain, SCRAM-SHA-256 or SCRAM-SHA-512     value: "plain"   - name: KAFKA_SASL_USERNAME     value: "kafka-user" | `[{"name":"KAFKA_TOPIC","value":"rasa-events"},{"name":"KAFKA_DLQ_TOPIC","value":"rasa-events-dlq"},{"name":"KAFKA_GROUP_ID","value":"studio"},{"name":"KAFKA_SASL_PASSWORD","valueFrom":{"secretKeyRef":{"key":"KAFKA_SASL_PASSWORD","name":"studio-secrets"}}}]` |
+| eventIngestion.env | list | Extra environment variables for the event ingestion consumers, in native Kubernetes EnvVar format (name + value or valueFrom). Injected into the app container when mode is colocated, and into the sibling ingestion Deployment when mode is separate. The chart sets no Kafka variables itself: in colocated or separate mode, configure the Kafka connection here (secrets via valueFrom or envFrom). See the README section "Event Ingestion and Kafka" for the variables. Example:   - name: KAFKA_BROKER_ADDRESS     value: "kafka.example.com:9092" | `[]` |
 | eventIngestion.envFrom | list | Additional environment variables from ConfigMap or Secret. Example: - configMapRef:     name: my-configmap - secretRef:     name: my-secret | `[]` |
 | eventIngestion.extraContainers | list | Additional containers to run alongside the main Event Ingestion container. Example: - name: sidecar   image: busybox   command: ["sh", "-c", "while true; do echo 'Sidecar running'; sleep 30; done"] | `[]` |
 | eventIngestion.image | object | Container image settings for the event ingestion service. Applies only when eventIngestion.mode is separate. | `{"name":"studio","pullPolicy":"IfNotPresent"}` |

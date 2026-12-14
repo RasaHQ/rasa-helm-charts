@@ -485,10 +485,6 @@
       "description": "Studio Event Ingestion component configuration",
       "type": "object",
       "properties": {
-        "kafkaClientId": {
-          "description": "Kafka client.id for the ingestion consumer (KAFKA_CLIENT_ID)",
-          "type": "string"
-        },
         "mode": {
           "description": "Where to run event ingestion",
           "type": "string",

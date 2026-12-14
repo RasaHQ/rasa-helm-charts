@@ -796,18 +796,37 @@ With `"https"`, better-auth sets the `Secure` flag on session cookies, and Studi
 
 ## Event Ingestion and Kafka
 
-The event-ingestion component consumes Rasa Pro conversation events from a Kafka broker. Configure the connection via environment variables:
+The event-ingestion component consumes Rasa Pro conversation events from a Kafka broker. The chart sets no Kafka variables itself: they apply only when `eventIngestion.mode` is `colocated` or `separate`, and you supply all of them in `eventIngestion.env` (or via `eventIngestion.envFrom` for secrets).
+
+| Variable | What it is | App default | How to set |
+| --- | --- | --- | --- |
+| **Required** | | | |
+| `KAFKA_BROKER_ADDRESS` | Kafka broker address | `localhost:9092` (never works in-cluster) | `env` value |
+| **Optional** | | | |
+| `KAFKA_TOPIC` | Topic for Rasa Pro assistant events; must match the topic the Rasa Pro producer publishes to | `rasa-events` | `env` value |
+| `KAFKA_DLQ_TOPIC` | Topic for unprocessed events | `rasa-events-dlq` | `env` value |
+| `KAFKA_GROUP_ID` | Consumer group ID for Studio | `studio` | `env` value |
+| `KAFKA_CLIENT_ID` | Kafka client ID | `kafka-python-rasa` | `env` value |
+| `KAFKA_SASL_MECHANISM` | SASL mechanism: `plain`, `SCRAM-SHA-256` or `SCRAM-SHA-512` | empty (no SASL) | `env` value |
+| `KAFKA_SASL_USERNAME` | SASL username | set when SASL is used | `env` value |
+| `KAFKA_SASL_PASSWORD` | SASL password | set when SASL is used | `secretKeyRef` via `env`, or a Secret via `envFrom` |
+| `KAFKA_ENABLE_SSL` | Enable TLS | `false` | `env` value |
+| `KAFKA_REJECT_UNAUTHORIZED` | Reject untrusted broker certificates | `true` | `env` value |
+| `KAFKA_CA_FILE` | Path to the CA certificate | empty | `env` value; mount the file via `eventIngestion.volumes` / `volumeMounts` |
+| `KAFKA_CERT_FILE` | Path to the client certificate | empty | `env` value; mount the file via `eventIngestion.volumes` / `volumeMounts` |
+| `KAFKA_KEY_FILE` | Path to the client key | empty | `env` value; mount the file via `eventIngestion.volumes` / `volumeMounts` |
+
+Set the topic, DLQ topic and group ID only to override the defaults. Set `KAFKA_SASL_USERNAME` and `KAFKA_SASL_PASSWORD` whenever `KAFKA_SASL_MECHANISM` is set.
+
+Minimal example:
 
 ```yaml
 eventIngestion:
+  mode: colocated
   env:
     - name: KAFKA_BROKER_ADDRESS
       value: "kafka-broker:9092"
-    - name: KAFKA_TOPIC
-      value: "rasa-events"
 ```
-
-> **Note:** A user-supplied `env` list replaces the chart defaults wholesale — always carry over `KAFKA_TOPIC`, `KAFKA_DLQ_TOPIC`, `KAFKA_GROUP_ID`, `KAFKA_SASL_PASSWORD`.
 
 ### SASL Authentication
 
@@ -833,13 +852,19 @@ eventIngestion:
       value: "studio"
 ```
 
-> **Note:** A user-supplied `env` list replaces the chart defaults wholesale — always carry over `KAFKA_TOPIC`, `KAFKA_DLQ_TOPIC`, `KAFKA_GROUP_ID`, `KAFKA_SASL_PASSWORD`.
-
 ### SSL/TLS
 
 ```yaml
 eventIngestion:
   env:
+    - name: KAFKA_BROKER_ADDRESS
+      value: "kafka.example.com:9093"
+    - name: KAFKA_TOPIC
+      value: "rasa-events"
+    - name: KAFKA_DLQ_TOPIC
+      value: "rasa-events-dlq"
+    - name: KAFKA_GROUP_ID
+      value: "studio"
     - name: KAFKA_ENABLE_SSL
       value: "true"
     - name: KAFKA_REJECT_UNAUTHORIZED
@@ -854,8 +879,6 @@ eventIngestion:
     - name: KAFKA_KEY_FILE
       value: "/etc/ssl/kafka/tls.key"
 ```
-
-> **Note:** A user-supplied `env` list replaces the chart defaults wholesale — always carry over `KAFKA_TOPIC`, `KAFKA_DLQ_TOPIC`, `KAFKA_GROUP_ID`, `KAFKA_SASL_PASSWORD`.
 
 Set `eventIngestion.mode` to `disabled` (default), `colocated`, or `separate`. `disabled` runs no Kafka consumer, and Mantle agents send events to Studio's `/api/events` over HTTP. `colocated` runs the consumer in the app pod; `separate` deploys a dedicated workload. Do not run dual consumers—the chart fails validation when configuration would do so.
 

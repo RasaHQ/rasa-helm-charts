@@ -2,7 +2,7 @@
 
 A Rasa Studio Helm chart for Kubernetes
 
-![Version: 3.0.0-rc.91](https://img.shields.io/badge/Version-3.0.0--rc.91-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square)
+![Version: 3.0.0-rc.92](https://img.shields.io/badge/Version-3.0.0--rc.92-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square)
 
 ## Architecture
 
@@ -72,7 +72,7 @@ You can install the chart from either the OCI registry or the GitHub Helm reposi
 To install the chart with the release name `my-release`:
 
 ```console
-$ helm install my-release oci://europe-west3-docker.pkg.dev/rasa-releases/helm-charts/studio --version 3.0.0-rc.91
+$ helm install my-release oci://europe-west3-docker.pkg.dev/rasa-releases/helm-charts/studio --version 3.0.0-rc.92
 ```
 
 ### Option 2: Install from GitHub Helm Repository
@@ -87,7 +87,7 @@ $ helm repo update
 Then install the chart:
 
 ```console
-$ helm install my-release rasa/studio --version 3.0.0-rc.91
+$ helm install my-release rasa/studio --version 3.0.0-rc.92
 ```
 
 ## Quick Start
@@ -139,13 +139,13 @@ You can pull the chart from either source:
 ### From OCI Registry:
 
 ```console
-$ helm pull oci://europe-west3-docker.pkg.dev/rasa-releases/helm-charts/studio --version 3.0.0-rc.91
+$ helm pull oci://europe-west3-docker.pkg.dev/rasa-releases/helm-charts/studio --version 3.0.0-rc.92
 ```
 
 ### From GitHub Helm Repository:
 
 ```console
-$ helm pull rasa/studio --version 3.0.0-rc.91
+$ helm pull rasa/studio --version 3.0.0-rc.92
 ```
 
 ## General Configuration
@@ -779,7 +779,7 @@ It does **not** affect in-cluster service-to-service calls — those use in-clus
 
 ### TLS
 
-With `"https"`, better-auth sets the `Secure` flag on session cookies, and Studio refuses token requests that reach the ingress over plain http ([RFC 6749 §3.2](https://datatracker.ietf.org/doc/html/rfc6749#section-3.2)). Studio detects them from `X-Forwarded-Proto`, so:
+With `"https"`, better-auth sets the `Secure` flag on session cookies, and Studio refuses every request that reaches the ingress over plain http, except `/api/health` ([RFC 6749 §3.2](https://datatracker.ietf.org/doc/html/rfc6749#section-3.2)). Studio detects them from `X-Forwarded-Proto`, so:
 
 - Turn on the ingress https redirect, so that a client set up with an `http://` URL fails at the ingress instead of reaching Studio. The redirect cannot stop that first request, so the client secret still crosses the network once. Rotate any secret that a client sent over http. With ingress-nginx:
 
@@ -879,7 +879,7 @@ eventIngestion:
       value: "/etc/ssl/kafka/tls.key"
 ```
 
-Set `eventIngestion.mode` to `disabled` (default), `colocated`, or `separate`. `disabled` runs no Kafka consumer, and Mantle agents send events to Studio's `/api/events` over HTTP. `colocated` runs the consumer in the app pod; `separate` deploys a dedicated workload. Do not run dual consumers—the chart fails validation when configuration would do so.
+Set `eventIngestion.mode` to `disabled` (default), `colocated`, or `separate`. `disabled` runs no Kafka consumer, and Mantle agents send events to Studio's `/api/events` over HTTP. Studio refuses those events unless each agent runs Rasa Pro 3.23.0 or later and has a Pro credential. See [Pro credentials](https://rasa.com/docs/studio/2.x/production/pro-credentials). `colocated` runs the consumer in the app pod; `separate` deploys a dedicated workload. Do not run dual consumers—the chart fails validation when configuration would do so.
 
 > **Note:** Switching `eventIngestion.mode` between `colocated` and `separate` moves Kafka consumption from one Deployment to another. During the rollout the old and new consumers can briefly overlap, or neither may be consuming. Switch in a quiet window, and confirm in the logs and the consumer-group lag that the new consumer is processing before you rely on it.
 

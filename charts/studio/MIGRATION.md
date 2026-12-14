@@ -298,6 +298,7 @@ the schema, so `networkPolicy: null` is rejected at install time.
 | Change | What to do |
 |---|---|
 | Event ingestion is off by default | Pick one `eventIngestion.mode`: `disabled` (default; Mantle agents send events over HTTP), `colocated` (consumers in the app pod) or `separate` (a `<fullname>-app-ingestion` Deployment). **With Kafka, set `colocated` or `separate`**, or Studio stops reading the topic without any error. |
+| Studio refuses agent events without a Pro credential | Each agent that sends events over HTTP needs Rasa Pro 3.23.0 or later and a Pro credential. Create the credentials in Studio after the upgrade, then deploy the agents again. See [Pro credentials](https://rasa.com/docs/studio/2.x/production/pro-credentials). |
 | `eventIngestion.env` has no default entries | The 3.0 release candidates defaulted `KAFKA_TOPIC`, `KAFKA_DLQ_TOPIC` and `KAFKA_GROUP_ID` to the app's own defaults (`rasa-events`, `rasa-events-dlq`, `studio`), so removing them changes nothing. If you use SASL, set `KAFKA_SASL_PASSWORD` yourself (a `secretKeyRef` or `envFrom`): the chart no longer injects it from `studio-secrets`. See [Event Ingestion and Kafka](README.md#event-ingestion-and-kafka). |
 | Studio no longer reads `KAFKA_CUSTOM_SSL` | Remove it from `eventIngestion.env`. A file in `KAFKA_CA_FILE`, `KAFKA_CERT_FILE` or `KAFKA_KEY_FILE` turns TLS on. Without certificate files, set `KAFKA_ENABLE_SSL` to `"true"`. |
 | `config.database.host` has no default | Set it. An empty value is rejected at install time. |

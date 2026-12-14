@@ -119,5 +119,13 @@ runs:
         echo "${ACCESS_TOKEN}" | helm registry login -u oauth2accesstoken --password-stdin "${REGISTRY_URL}"
         helm dependency update "${CHART_PATH}"
         helm package "${CHART_PATH}"
-        helm push "${CHART_TAR}" "${CHART_URI}"
+        # The registry has tag immutability, so a version can be pushed once.
+        # A merge often republishes the RC its release/* head branch already
+        # pushed: identical content is not an error, different content is.
+        state=$("${GITHUB_WORKSPACE}/.github/scripts/compare-published-chart.sh" "${CHART_URI}" "${CHART_TAR}")
+        if [[ "${state}" == identical ]]; then
+          echo "::notice::${CHART_TAR%.tgz} is already published with identical content. Nothing to push."
+        else
+          helm push "${CHART_TAR}" "${CHART_URI}"
+        fi
         echo "uri=${CHART_URI}" >> $GITHUB_OUTPUT

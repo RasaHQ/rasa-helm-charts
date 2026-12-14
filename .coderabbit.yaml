@@ -1,0 +1,9 @@
+# yaml-language-server: $schema=https://www.coderabbit.ai/integrations/schema.v2.json
+reviews:
+  profile: chill
+  auto_review:
+    # Bot PRs: Renovate dependency bumps and rasabot's Helm index updates
+    # (chart-release-github-pages.yml). Nothing in them needs a review.
+    ignore_usernames:
+      - renovate[bot]
+      - rasabot

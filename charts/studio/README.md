@@ -2,7 +2,7 @@
 
 A Rasa Studio Helm chart for Kubernetes
 
-![Version: 3.0.0-rc.89](https://img.shields.io/badge/Version-3.0.0--rc.89-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square)
+![Version: 3.0.0-rc.90](https://img.shields.io/badge/Version-3.0.0--rc.90-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square)
 
 ## Architecture
 
@@ -27,7 +27,9 @@ The Studio chart deploys a unified Studio image. The app serves both the API and
 ### 1. Create the `studio-secrets` Secret
 
 All components read credentials from a single Kubernetes Secret named `studio-secrets` by default.
-A ready-made template is included at the chart root:
+A ready-made template is included at the chart root of the source checkout. It is
+not part of the packaged (OCI) chart, so clone the repository to use it, or create
+the Secret with `kubectl create secret` instead:
 
 ```console
 $ cp charts/studio/secrets.yaml my-studio-secrets.yaml
@@ -70,7 +72,7 @@ You can install the chart from either the OCI registry or the GitHub Helm reposi
 To install the chart with the release name `my-release`:
 
 ```console
-$ helm install my-release oci://europe-west3-docker.pkg.dev/rasa-releases/helm-charts/studio --version 3.0.0-rc.89
+$ helm install my-release oci://europe-west3-docker.pkg.dev/rasa-releases/helm-charts/studio --version 3.0.0-rc.90
 ```
 
 ### Option 2: Install from GitHub Helm Repository
@@ -85,7 +87,7 @@ $ helm repo update
 Then install the chart:
 
 ```console
-$ helm install my-release rasa/studio --version 3.0.0-rc.89
+$ helm install my-release rasa/studio --version 3.0.0-rc.90
 ```
 
 ## Quick Start
@@ -137,13 +139,13 @@ You can pull the chart from either source:
 ### From OCI Registry:
 
 ```console
-$ helm pull oci://europe-west3-docker.pkg.dev/rasa-releases/helm-charts/studio --version 3.0.0-rc.89
+$ helm pull oci://europe-west3-docker.pkg.dev/rasa-releases/helm-charts/studio --version 3.0.0-rc.90
 ```
 
 ### From GitHub Helm Repository:
 
 ```console
-$ helm pull rasa/studio --version 3.0.0-rc.89
+$ helm pull rasa/studio --version 3.0.0-rc.90
 ```
 
 ## General Configuration
@@ -165,14 +167,17 @@ app:
 
 That is the only value needed. The password comes from the `INITIAL_ADMIN_PASSWORD`
 key of `studio-secrets`; add it when you
-[create the Secret](#2-create-the-studio-secrets-secret). Override
+[create the Secret](#1-create-the-studio-secrets-secret). Override
 `app.initialAdmin.password` to read from a different Secret.
 
 Renders `INITIAL_ADMIN_EMAIL` and `INITIAL_ADMIN_PASSWORD` on the Studio App
 container only.
 
 - **The password is a bootstrap value.** The admin must choose a new one on first
-  login; rotate or remove the Secret key afterwards.
+  login; rotate or remove the Secret key afterwards. To remove it, first set
+  `app.initialAdmin.email` to `""` and run `helm upgrade`, and only then delete
+  the key. While `email` is set, the app pod references the password key, and
+  deleting it first leaves the pod in `CreateContainerConfigError`.
 - **`email` is the switch.** Empty (the default) renders neither variable, so the
   Secret key need not exist. Leave it empty on an install that already has an
   admin; set it on a fresh one, or nobody can log in.
@@ -425,6 +430,13 @@ app:
 
 ## Model Storage
 
+> **Warning:** the default (`rasaPro.persistence.create: false`) stores models on an
+> `emptyDir`, which is lost when the pod is replaced. For production, set
+> `rasaPro.persistence.create: true` with a `storageClassName` (see
+> [Option 1](#option-1--persistentvolumeclaim)), or use remote storage. Upgrading
+> an existing install? See
+> [MIGRATION.md](MIGRATION.md#2-keep-the-rasa-pro-volume).
+
 The model service writes trained models to `/app/working-data` inside its
 container. By default the chart mounts an `emptyDir` there. It survives
 container restarts, but is lost when the pod is replaced: every `helm upgrade`
@@ -535,17 +547,39 @@ yourself** — the webhook owns them.
 > not break IRSA. The webhook mounts its own `aws-iam-token` projected volume,
 > which is independent of the Kubernetes API token.
 
-Set the three variables by hand only where that webhook does not run (a
-self-managed cluster with an external OIDC provider, for example):
+Where that webhook does not run (a self-managed cluster with an external OIDC
+provider, for example), set the variables by hand **and** mount the token
+yourself. Setting only the variables points the SDK at a token file that does
+not exist:
 
 ```yaml
+rasaPro:
+  extraVolumes:
+    - name: aws-iam-token
+      projected:
+        sources:
+          - serviceAccountToken:
+              audience: sts.amazonaws.com
+              expirationSeconds: 86400
+              path: token
+  extraVolumeMounts:
+    - name: aws-iam-token
+      mountPath: /var/run/secrets/eks.amazonaws.com/serviceaccount
+      readOnly: true
+  env:
     - name: AWS_ROLE_ARN
       value: "arn:aws:iam::<account-id>:role/<role-name>"
     - name: AWS_WEB_IDENTITY_TOKEN_FILE
       value: "/var/run/secrets/eks.amazonaws.com/serviceaccount/token"
-    - name: AWS_STS_REGIONAL_ENDPOINTS
-      value: "regional"
+    - name: AWS_REGION
+      value: "eu-central-1"
 ```
+
+The IAM role's trust policy must accept the `sts.amazonaws.com` audience and the
+subject of the service account the pod runs as
+(`system:serviceaccount:<namespace>:<service-account-name>`). Carry the
+`RASA_REMOTE_STORAGE` and `BUCKET_NAME` entries from above into the same `env`
+list.
 
 **Mode B — static access keys.** Use this only where IRSA is unavailable; the
 credentials are long-lived and must be rotated by hand.
@@ -823,6 +857,8 @@ eventIngestion:
 > **Note:** A user-supplied `env` list replaces the chart defaults wholesale — always carry over `KAFKA_TOPIC`, `KAFKA_DLQ_TOPIC`, `KAFKA_GROUP_ID`, `KAFKA_SASL_PASSWORD`.
 
 Set `eventIngestion.mode` to `disabled` (default), `colocated`, or `separate`. `disabled` runs no Kafka consumer, and Mantle agents send events to Studio's `/api/events` over HTTP. `colocated` runs the consumer in the app pod; `separate` deploys a dedicated workload. Do not run dual consumers—the chart fails validation when configuration would do so.
+
+> **Note:** Switching `eventIngestion.mode` between `colocated` and `separate` moves Kafka consumption from one Deployment to another. During the rollout the old and new consumers can briefly overlap, or neither may be consuming. Switch in a quiet window, and confirm in the logs and the consumer-group lag that the new consumer is processing before you rely on it.
 
 **Which keys apply when:**
 
@@ -1110,7 +1146,7 @@ deletes the 2.x Rasa Pro volume.
 | networkPolicy.denyAll | bool | Whether to default-deny all ingress and egress before more specific rules apply. | `false` |
 | networkPolicy.dnsNamespace | string | Namespace running cluster DNS, matched on kubernetes.io/metadata.name. | `"kube-system"` |
 | networkPolicy.egressPorts | list | Destination ports Studio may reach. Defaults cover HTTP and HTTPS only — add your database, Kafka and object-storage ports. | `[{"port":443,"protocol":"TCP"},{"port":80,"protocol":"TCP"}]` |
-| networkPolicy.enabled | bool | Whether to enable network policies. Only explicitly allowed traffic is permitted. | `false` |
+| networkPolicy.enabled | bool | Whether to enable network policies. On its own this restricts egress of the Studio pods to the DNS namespace, `egressPorts` and the Studio/Rasa Pro pair. Ingress is not isolated unless `denyAll`, `nodeCIDR` or `allowIngressFrom` is set. `denyAll` adds a deny-all policy for both Ingress and Egress on the Studio pods. | `false` |
 | networkPolicy.nodeCIDR | list | Node IP ranges allowed to reach pods. Required for kubelet probes when enabled. | `[]` |
 | podLabels | object | Labels to add to all Studio pod(s) | `{}` |
 | rasaPro.affinity | object | Affinity for the Rasa Pro pod. Empty falls back to `config.affinity`; set, it replaces it (no merge). | `{}` |
@@ -1144,7 +1180,7 @@ deletes the 2.x Rasa Pro volume.
 | rasaPro.livenessProbe.timeoutSeconds | int |  | `5` |
 | rasaPro.nodeSelector | object | Node selector for the Rasa Pro pod. Empty falls back to `config.nodeSelector`; set, it replaces it (no merge). | `{}` |
 | rasaPro.openaiApiKey | object | OpenAI API key, exposed as `OPENAI_API_KEY`. | `{"secretKey":"OPENAI_API_KEY_SECRET_KEY","secretName":"studio-secrets"}` |
-| rasaPro.persistence.create | bool | Mount a PersistentVolumeClaim at `/app/working-data`, where the combined builder service keeps trained models, agents and Copilot history. Off by default. Then `/app/working-data` is an `emptyDir`, which survives container restarts but is lost when the pod is replaced (every `helm upgrade` that changes the pod, rescheduling, node loss). Turn this on for a PVC, or send models to object storage with `RASA_REMOTE_STORAGE`. If you mount your own volume at `/app/working-data` via `extraVolumeMounts`, the chart adds no emptyDir. See "Model Storage" in the chart README. | `false` |
+| rasaPro.persistence.create | bool | Mount a PersistentVolumeClaim at `/app/working-data`, where the combined builder service keeps trained models, agents and Copilot history. Off by default. Then `/app/working-data` is an `emptyDir`, which survives container restarts but is lost when the pod is replaced (every `helm upgrade` that changes the pod, rescheduling, node loss). Turn this on for a PVC, or send models to object storage with `RASA_REMOTE_STORAGE`. If you mount your own volume at `/app/working-data` via `extraVolumeMounts`, the chart adds no emptyDir. See "Model Storage" in the chart README. WARNING: production installs should set this to `true` together with `storageClassName`, or use `RASA_REMOTE_STORAGE`; the default loses models on pod replacement. See README "Model Storage" > "Option 1 — PersistentVolumeClaim" and MIGRATION.md step "2. Keep the Rasa Pro volume". | `false` |
 | rasaPro.persistence.emptyDir.sizeLimit | string | Cap for the default `emptyDir` (e.g. `10Gi`), used when `create` is false. Empty means no cap: the volume can grow until the node runs low on disk and evicts pods. | `""` |
 | rasaPro.persistence.storageClassName | string | Required once `create` is true; the render fails without it. The chart cannot guess it: the class is a property of your cluster (`kubectl get storageclass`). An unset value used to be replaced silently by the cluster default at admission, which Kubernetes then treats as an immutable field and refuses to reconcile on every later `helm upgrade`. Use "" to bind a classless PersistentVolume. | `nil` |
 | rasaPro.persistence.storageRequests | string | Size requested by the PersistentVolumeClaim. Only read when `create` is true. | `"1Gi"` |

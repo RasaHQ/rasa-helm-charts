@@ -807,7 +807,10 @@ eventIngestion:
 
 # Network policy settings
 networkPolicy:
-  # -- Whether to enable network policies. Only explicitly allowed traffic is permitted.
+  # -- Whether to enable network policies. On its own this restricts egress of the
+  # Studio pods to the DNS namespace, `egressPorts` and the Studio/Rasa Pro pair.
+  # Ingress is not isolated unless `denyAll`, `nodeCIDR` or `allowIngressFrom` is set.
+  # `denyAll` adds a deny-all policy for both Ingress and Egress on the Studio pods.
   enabled: false
   # -- Whether to default-deny all ingress and egress before more specific rules apply.
   denyAll: false
@@ -928,6 +931,10 @@ rasaPro:
     # `RASA_REMOTE_STORAGE`. If you mount your own volume at
     # `/app/working-data` via `extraVolumeMounts`, the chart adds no
     # emptyDir. See "Model Storage" in the chart README.
+    # WARNING: production installs should set this to `true` together with
+    # `storageClassName`, or use `RASA_REMOTE_STORAGE`; the default loses models
+    # on pod replacement. See README "Model Storage" > "Option 1 — PersistentVolumeClaim"
+    # and MIGRATION.md step "2. Keep the Rasa Pro volume".
     create: false
     # -- Size requested by the PersistentVolumeClaim. Only read when `create` is true.
     storageRequests: 1Gi

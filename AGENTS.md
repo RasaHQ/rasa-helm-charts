@@ -5,7 +5,7 @@ A guide for AI coding agents working on Rasa Helm Charts.
 ## Project Overview
 
 This repository contains Helm charts for deploying Rasa products on Kubernetes:
-- **Rasa Studio** (`charts/studio/`) — chart 3.x: unified `app` Deployment (API + web client, Better Auth), event ingestion via `eventIngestion.mode` (`colocated` | `separate` | `disabled`), optional Rasa Pro OCI subchart (`rasa.enabled`)
+- **Rasa Studio** (`charts/studio/`) — chart 3.x: unified `app` Deployment (API + web client, Better Auth), event ingestion via `eventIngestion.mode` (`colocated` | `separate` | `disabled`), Rasa Pro run natively (`rasaPro.enabled`)
 - **Rasa Pro** (`charts/rasa/`) — Rasa Pro server, action-server, duckling, rasa-pro-services
 - **Operator Kits** (`charts/op-kits/`) — CR wrappers for PostgreSQL (CloudNativePG), Kafka (Strimzi), and Valkey; operators must be pre-installed
 
@@ -59,6 +59,7 @@ done
 
 ```bash
 helm lint --strict charts/<CHART>
+# studio only: add -f charts/studio/ci/lint-values.yaml (lint fails without it: /config/database is missing a host)
 ```
 
 Replace `<CHART>` with `studio`, `rasa`, or `op-kits`.
@@ -80,8 +81,9 @@ ct list-changed --config ct.yaml
 ### Generate Helm templates
 
 ```bash
-# Pass --kube-version so output matches CI (Snyk uses 1.29.0)
-helm template ./charts/<CHART> --output-dir ./output --kube-version 1.29.0
+# Pass --kube-version so output matches CI (Snyk uses 1.37.0)
+helm template ./charts/<CHART> --output-dir ./output --kube-version 1.37.0
+# studio only: add -f charts/studio/ci/lint-values.yaml
 ```
 
 Useful for debugging and security scanning.
@@ -171,24 +173,24 @@ Studio nests workloads under `templates/studio/{app,event-ingestion}/` plus `tem
 ### Chart Dependencies
 
 - Dependencies are declared in `Chart.yaml` under the `dependencies` section
-- Studio locks its Rasa OCI dependency in `Chart.lock`
+- No chart has dependencies today (there is no `Chart.lock`)
 - Run `helm dependency build` after modifying dependencies
 
 ## Helm 4 Compatibility
 
-Charts must lint under **both Helm 3 and Helm 4** (CI: Helm 3.15.2 via `ct lint`, Helm 4.2.0 via `helm lint --strict`):
+Charts must lint under **both Helm 3 and Helm 4** (CI: Helm 3.22.0 via `ct lint`, Helm 4.3.0 via `helm lint --strict`):
 
 - **Never mutate `.Values`** — Helm 4 makes them read-only; use a local `deepCopy`/`merge` dict
 - **Don't branch on `.Capabilities.KubeVersion` for API versions** — hardcode `networking.k8s.io/v1`
 - Prefer `deepCopy` over `toYaml | fromYaml` when copying values maps
-- OCI release action is still Helm 3.15.2; `helm registry login` takes a domain only in Helm 4
+- OCI release action is still Helm 3.22.0; `helm registry login` takes a domain only in Helm 4
 
 ## Testing Instructions
 
 ### Before Committing
 
 1. Increment chart `version` in `Chart.yaml`
-2. Run `helm lint --strict charts/<CHART>`
+2. Run `helm lint --strict charts/<CHART>` (studio: add `-f charts/studio/ci/lint-values.yaml`)
 3. Run pre-commit hooks:
    ```bash
    pre-commit run --all-files
@@ -200,6 +202,7 @@ Charts must lint under **both Helm 3 and Helm 4** (CI: Helm 3.15.2 via `ct lint`
 1. Lint the modified chart(s):
    ```bash
    helm lint --strict charts/<CHART>
+   # studio only: add -f charts/studio/ci/lint-values.yaml (lint fails without it: /config/database is missing a host)
    ```
 
 2. Ensure chart version is incremented in `Chart.yaml`
@@ -217,7 +220,7 @@ The CI pipeline automatically runs:
 
 - **Chart linting (Helm 3)**: `ct lint --config ct.yaml` on changed charts (`check-version-increment: true`)
 - **Chart linting (Helm 4)**: `helm lint --strict` on studio, rasa, and op-kits
-- **Snyk IAC scanning**: renders templates with `--kube-version 1.29.0`, then scans
+- **Snyk IAC scanning**: renders templates with `--kube-version 1.37.0`, then scans
 - **RC gate** (`check-rc.yaml`): blocks `-rc` chart versions from merging to `main`
 
 ## Version Management
@@ -257,6 +260,7 @@ CI blocks `-rc` suffixes on `main`.
 4. **Lint your changes**:
    ```bash
    helm lint --strict charts/<CHART>
+   # studio only: add -f charts/studio/ci/lint-values.yaml (lint fails without it: /config/database is missing a host)
    ```
 
 5. **Run pre-commit** to update documentation:
@@ -284,7 +288,7 @@ Commit messages follow [Conventional Commits](https://www.conventionalcommits.or
 ### Chart Dependencies
 
 - Chart dependencies are managed via the `dependencies` section in `Chart.yaml`
-- Studio has locked dependencies in `Chart.lock`
+- No chart has dependencies today (there is no `Chart.lock`)
 - Run `helm dependency build` after modifying dependencies
 
 ### Security Scanning
@@ -334,6 +338,7 @@ Ensure Helm can access the required repositories:
 Run with `--strict` flag to see all issues:
 ```bash
 helm lint --strict charts/<CHART>
+# studio only: add -f charts/studio/ci/lint-values.yaml (lint fails without it: /config/database is missing a host)
 ```
 
 Fix issues before committing.

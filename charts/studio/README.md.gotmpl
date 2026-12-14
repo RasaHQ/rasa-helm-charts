@@ -27,7 +27,9 @@ The Studio chart deploys a unified Studio image. The app serves both the API and
 ### 1. Create the `studio-secrets` Secret
 
 All components read credentials from a single Kubernetes Secret named `studio-secrets` by default.
-A ready-made template is included at the chart root:
+A ready-made template is included at the chart root of the source checkout. It is
+not part of the packaged (OCI) chart, so clone the repository to use it, or create
+the Secret with `kubectl create secret` instead:
 
 ```console
 $ cp charts/studio/secrets.yaml my-studio-secrets.yaml
@@ -165,14 +167,17 @@ app:
 
 That is the only value needed. The password comes from the `INITIAL_ADMIN_PASSWORD`
 key of `studio-secrets`; add it when you
-[create the Secret](#2-create-the-studio-secrets-secret). Override
+[create the Secret](#1-create-the-studio-secrets-secret). Override
 `app.initialAdmin.password` to read from a different Secret.
 
 Renders `INITIAL_ADMIN_EMAIL` and `INITIAL_ADMIN_PASSWORD` on the Studio App
 container only.
 
 - **The password is a bootstrap value.** The admin must choose a new one on first
-  login; rotate or remove the Secret key afterwards.
+  login; rotate or remove the Secret key afterwards. To remove it, first set
+  `app.initialAdmin.email` to `""` and run `helm upgrade`, and only then delete
+  the key. While `email` is set, the app pod references the password key, and
+  deleting it first leaves the pod in `CreateContainerConfigError`.
 - **`email` is the switch.** Empty (the default) renders neither variable, so the
   Secret key need not exist. Leave it empty on an install that already has an
   admin; set it on a fresh one, or nobody can log in.
@@ -426,6 +431,13 @@ app:
 
 ## Model Storage
 
+> **Warning:** the default (`rasaPro.persistence.create: false`) stores models on an
+> `emptyDir`, which is lost when the pod is replaced. For production, set
+> `rasaPro.persistence.create: true` with a `storageClassName` (see
+> [Option 1](#option-1--persistentvolumeclaim)), or use remote storage. Upgrading
+> an existing install? See
+> [MIGRATION.md](MIGRATION.md#2-keep-the-rasa-pro-volume).
+
 The model service writes trained models to `/app/working-data` inside its
 container. By default the chart mounts an `emptyDir` there. It survives
 container restarts, but is lost when the pod is replaced: every `helm upgrade`
@@ -536,17 +548,39 @@ yourself** — the webhook owns them.
 > not break IRSA. The webhook mounts its own `aws-iam-token` projected volume,
 > which is independent of the Kubernetes API token.
 
-Set the three variables by hand only where that webhook does not run (a
-self-managed cluster with an external OIDC provider, for example):
+Where that webhook does not run (a self-managed cluster with an external OIDC
+provider, for example), set the variables by hand **and** mount the token
+yourself. Setting only the variables points the SDK at a token file that does
+not exist:
 
 ```yaml
+rasaPro:
+  extraVolumes:
+    - name: aws-iam-token
+      projected:
+        sources:
+          - serviceAccountToken:
+              audience: sts.amazonaws.com
+              expirationSeconds: 86400
+              path: token
+  extraVolumeMounts:
+    - name: aws-iam-token
+      mountPath: /var/run/secrets/eks.amazonaws.com/serviceaccount
+      readOnly: true
+  env:
     - name: AWS_ROLE_ARN
       value: "arn:aws:iam::<account-id>:role/<role-name>"
     - name: AWS_WEB_IDENTITY_TOKEN_FILE
       value: "/var/run/secrets/eks.amazonaws.com/serviceaccount/token"
-    - name: AWS_STS_REGIONAL_ENDPOINTS
-      value: "regional"
+    - name: AWS_REGION
+      value: "eu-central-1"
 ```
+
+The IAM role's trust policy must accept the `sts.amazonaws.com` audience and the
+subject of the service account the pod runs as
+(`system:serviceaccount:<namespace>:<service-account-name>`). Carry the
+`RASA_REMOTE_STORAGE` and `BUCKET_NAME` entries from above into the same `env`
+list.
 
 **Mode B — static access keys.** Use this only where IRSA is unavailable; the
 credentials are long-lived and must be rotated by hand.
@@ -824,6 +858,8 @@ eventIngestion:
 > **Note:** A user-supplied `env` list replaces the chart defaults wholesale — always carry over `KAFKA_TOPIC`, `KAFKA_DLQ_TOPIC`, `KAFKA_GROUP_ID`, `KAFKA_SASL_PASSWORD`.
 
 Set `eventIngestion.mode` to `disabled` (default), `colocated`, or `separate`. `disabled` runs no Kafka consumer, and Mantle agents send events to Studio's `/api/events` over HTTP. `colocated` runs the consumer in the app pod; `separate` deploys a dedicated workload. Do not run dual consumers—the chart fails validation when configuration would do so.
+
+> **Note:** Switching `eventIngestion.mode` between `colocated` and `separate` moves Kafka consumption from one Deployment to another. During the rollout the old and new consumers can briefly overlap, or neither may be consuming. Switch in a quiet window, and confirm in the logs and the consumer-group lag that the new consumer is processing before you rely on it.
 
 **Which keys apply when:**
 

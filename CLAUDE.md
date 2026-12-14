@@ -18,7 +18,7 @@ Standard `helm` / `ct` / `pre-commit` invocations apply. Two non-obvious flags:
 ## Before Every Commit
 
 1. Increment `version` in `charts/<CHART>/Chart.yaml` (required by CI)
-2. Run `helm lint --strict charts/<CHART>`
+2. Run `helm lint --strict charts/<CHART>` (studio: add `-f charts/studio/ci/lint-values.yaml`, or lint fails on a missing `/config/database` host)
 3. Run `pre-commit run --all-files`
 4. Commit the auto-generated `README.md` alongside your changes
 
@@ -71,7 +71,7 @@ password:
 ### Component Enablement
 Most components use `<component>.enabled` flags. Studio specifics:
 - `rasaPro.enabled` — the native Rasa Pro workload (`templates/studio/rasa-pro/`); single replica (`replicaCount` 0 or 1)
-- `eventIngestion.mode` — `colocated` (default; consumers on the app pod), `separate` (sibling `{release}-app-ingestion` Deployment), or `disabled`. **`eventIngestion.enabled` was removed** — templates fail if it is set.
+- `eventIngestion.mode` — `disabled` (default, no Kafka consumer), `colocated` (consumers on the app pod), or `separate` (sibling `{release}-app-ingestion` Deployment); Kafka installs must set `colocated` or `separate`. **`eventIngestion.enabled` was removed** — templates fail if it is set.
 
 ## Architecture Notes
 
@@ -91,7 +91,7 @@ Most components use `<component>.enabled` flags. Studio specifics:
 Charts must lint and render cleanly under **both Helm 3 and Helm 4**. CI enforces this: `lint.yml` runs a `lint` job (Helm 3.22.0 via `ct lint`) and a parallel `lint-helm4` job (Helm 4.3.0 via `helm lint --strict`) on every PR. When writing or editing templates:
 
 - **Never mutate `.Values`.** Helm 4 makes `.Values` read-only at render time, so `{{- $_ := set .Values.foo ... }}` breaks. Build a local dict (`merge`/`deepCopy`) instead.
-- **Don't branch on `.Capabilities.KubeVersion` for API versions.** The floor is declared once as `kubeVersion: ">=1.23.0-0"` in each `Chart.yaml` and enforced by Helm, so templates never test it. 1.23 is set by `autoscaling/v2` (`hpa.yaml`), the newest API either chart emits; ingress hardcodes `networking.k8s.io/v1` with `pathType` and the `service:`/`port:` backend form, and the old `extensions/v1beta1` / `networking.k8s.io/v1beta1` fallbacks were removed. Raise `kubeVersion` if a template ever adopts a newer API.
+- **Don't branch on `.Capabilities.KubeVersion` for API versions.** The floor is declared once as `kubeVersion` in `charts/studio/Chart.yaml` (`">=1.31.0-0"`); `rasa` and `op-kits` declare none. Helm enforces it, so templates never test it. ingress hardcodes `networking.k8s.io/v1` with `pathType` and the `service:`/`port:` backend form, and the old `extensions/v1beta1` / `networking.k8s.io/v1beta1` fallbacks were removed. Raise `kubeVersion` if a template ever adopts a newer API.
 - **Prefer `deepCopy` over `toYaml | fromYaml`** for deep-copying a values map before `merge`.
 - **`helm registry login` takes a domain only in Helm 4** (no `https://` prefix). The OCI release action (`.github/actions/release-helm-charts-oci`) still passes a full URL and is pinned to Helm 3.22.0 — it must be updated before that action moves to Helm 4.
 

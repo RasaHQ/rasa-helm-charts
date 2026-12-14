@@ -624,15 +624,19 @@ def test_app_and_migration_carry_no_unread_variables():
     assert not {"DB_SSL", "DB_REJECT_UNAUTHORIZED"} & set(env(migration))
 
 
-def test_kafka_client_id_is_set_only_when_given():
-    # Unset, Studio's own default applies, so the chart keeps no copy of it.
+def test_kafka_client_id_comes_only_from_event_ingestion_env():
+    # The chart sets no Kafka variables; a user-supplied KAFKA_CLIENT_ID lands on the consuming Deployment.
+    given = json.dumps([{"name": "KAFKA_CLIENT_ID", "value": "studio-prod"}])
     for mode, name in (("colocated", "r-studio-app"), ("separate", "r-studio-app-ingestion")):
         r, docs = render(f'eventIngestion.mode="{mode}"')
         assert r.returncode == 0, r.stderr
         assert "KAFKA_CLIENT_ID" not in env(find(docs, "Deployment", name)), (mode, name)
-        r, docs = render(f'eventIngestion.mode="{mode}"', 'eventIngestion.kafkaClientId="studio-prod"')
+        r, docs = render(f'eventIngestion.mode="{mode}"', f"eventIngestion.env={given}")
         assert r.returncode == 0, r.stderr
-        assert env(find(docs, "Deployment", name))["KAFKA_CLIENT_ID"]["value"] == "studio-prod", (mode, name)
+        deployment = find(docs, "Deployment", name)
+        entries = [e for e in deployment["spec"]["template"]["spec"]["containers"][0]["env"]
+                   if e["name"] == "KAFKA_CLIENT_ID"]
+        assert [e["value"] for e in entries] == ["studio-prod"], (mode, name)
 
 
 def app_env_list(docs):

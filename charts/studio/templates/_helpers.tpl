@@ -456,10 +456,6 @@ only for eventIngestion.env in colocated mode, which has no override path.
 {{- end -}}
 {{- end -}}
 {{- $mode := include "studio.eventIngestion.mode" . -}}
-{{- $kafka := .Values.eventIngestion.kafkaClientId -}}
-{{- if and (eq $mode "colocated") $kafka -}}
-{{- $_ := set $app "KAFKA_CLIENT_ID" "Set it with eventIngestion.kafkaClientId instead" -}}
-{{- end -}}
 {{- include "studio.env.checkOwned" (dict "env" .Values.app.env "owned" $app "path" "app.env") -}}
 {{- if eq $mode "colocated" -}}
 {{- $names := list -}}
@@ -479,9 +475,6 @@ only for eventIngestion.env in colocated mode, which has no override path.
 {{- end -}}
 {{- if eq $mode "separate" -}}
 {{- $sep := mergeOverwrite (deepCopy $db) $role -}}
-{{- if $kafka -}}
-{{- $_ := set $sep "KAFKA_CLIENT_ID" "Set it with eventIngestion.kafkaClientId instead" -}}
-{{- end -}}
 {{- include "studio.env.checkOwned" (dict "env" .Values.eventIngestion.env "owned" $sep "path" "eventIngestion.env") -}}
 {{- end -}}
 {{- if .Values.app.migration.enabled -}}

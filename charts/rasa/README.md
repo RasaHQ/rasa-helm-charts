@@ -2,12 +2,14 @@
 
 A Rasa Pro Helm chart for Kubernetes
 
-![Version: 3.0.0-rc.30](https://img.shields.io/badge/Version-3.0.0--rc.30-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: 3.23.0](https://img.shields.io/badge/AppVersion-3.23.0-informational?style=flat-square)
+![Version: 3.0.0-rc.31](https://img.shields.io/badge/Version-3.0.0--rc.31-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: 3.23.0](https://img.shields.io/badge/AppVersion-3.23.0-informational?style=flat-square)
 
 ## Prerequisites
 
-- Kubernetes 1.31+
-- Helm 3.8.0+
+- Kubernetes 1.31 or later. The chart refuses to install on older clusters, and
+  uses only stable Kubernetes APIs.
+- Helm 3.10 or later, or Helm 4. Helm 3.9 and older cannot render this chart.
+  CI tests every change with Helm 3.22.0 and 4.3.0.
 - A valid Rasa Pro license key
 
 ## Creating Secrets
@@ -82,7 +84,7 @@ You can install the chart from either the OCI registry or the GitHub Helm reposi
 To install the chart with the release name `my-release`:
 
 ```console
-helm install my-release oci://europe-west3-docker.pkg.dev/rasa-releases/helm-charts/rasa --version 3.0.0-rc.30
+helm install my-release oci://europe-west3-docker.pkg.dev/rasa-releases/helm-charts/rasa --version 3.0.0-rc.31
 ```
 
 ### Option 2: Install from GitHub Helm Repository
@@ -97,7 +99,7 @@ helm repo update
 Then install the chart:
 
 ```console
-helm install my-release rasa/rasa --version 3.0.0-rc.30
+helm install my-release rasa/rasa --version 3.0.0-rc.31
 ```
 
 ## Upgrading the Chart
@@ -119,11 +121,9 @@ helm upgrade my-release oci://europe-west3-docker.pkg.dev/rasa-releases/helm-cha
 
 ### Upgrading to 3.0.0
 
-3.0.0 is a breaking release: the chart deploys the Rasa Pro server only, the
-values are flattened, the licence key moved, and the Kubernetes floor rises to
-1.31. Four changes need work outside your values file.
-
-**See [MIGRATION.md](MIGRATION.md) for the full guide.**
+3.0.0 is a breaking release: the chart deploys only the Rasa Pro server, the
+values file is reorganised, the licence key moved, and it needs Kubernetes 1.31
+or later. Follow the steps in [MIGRATION.md](MIGRATION.md) before you upgrade.
 
 ## Uninstalling the Chart
 
@@ -424,7 +424,7 @@ See the [integrations.yml reference](https://mantle.rasa.com/reference/integrati
 
 ```console
 helm install my-release oci://europe-west3-docker.pkg.dev/rasa-releases/helm-charts/rasa \
-  --version 3.0.0-rc.30 \
+  --version 3.0.0-rc.31 \
   --set-file rasa.integrationsRaw=./integrations.yml
 ```
 
@@ -435,7 +435,7 @@ spec:
   sources:
     - repoURL: https://github.com/RasaHQ/rasa-helm-charts
       chart: rasa
-      targetRevision: 3.0.0-rc.30
+      targetRevision: 3.0.0-rc.31
       helm:
         fileParameters:
           - name: rasa.integrationsRaw

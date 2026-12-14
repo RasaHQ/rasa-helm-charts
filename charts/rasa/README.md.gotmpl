@@ -5,8 +5,10 @@
 
 ## Prerequisites
 
-- Kubernetes 1.31+
-- Helm 3.8.0+
+- Kubernetes 1.31 or later. The chart refuses to install on older clusters, and
+  uses only stable Kubernetes APIs.
+- Helm 3.10 or later, or Helm 4. Helm 3.9 and older cannot render this chart.
+  CI tests every change with Helm 3.22.0 and 4.3.0.
 - A valid Rasa Pro license key
 
 ## Creating Secrets
@@ -118,11 +120,9 @@ helm upgrade my-release oci://europe-west3-docker.pkg.dev/rasa-releases/helm-cha
 
 ### Upgrading to 3.0.0
 
-3.0.0 is a breaking release: the chart deploys the Rasa Pro server only, the
-values are flattened, the licence key moved, and the Kubernetes floor rises to
-1.31. Four changes need work outside your values file.
-
-**See [MIGRATION.md](MIGRATION.md) for the full guide.**
+3.0.0 is a breaking release: the chart deploys only the Rasa Pro server, the
+values file is reorganised, the licence key moved, and it needs Kubernetes 1.31
+or later. Follow the steps in [MIGRATION.md](MIGRATION.md) before you upgrade.
 
 ## Uninstalling the Chart
 

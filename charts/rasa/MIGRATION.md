@@ -1,187 +1,179 @@
-# Migration guide — Rasa Pro Helm chart
+# Upgrading the Rasa Pro chart to 3.0.0
 
-Upgrade notes for breaking chart releases. For everything else see
-[README.md](README.md).
+Chart 3.0.0 deploys only the Rasa Pro server and reorganises the values file.
+Read this page before you run `helm upgrade` on a 2.x release. For everything
+else, see [README.md](README.md).
 
-## Upgrading to 3.0.0
+## Before you start
 
-**Check your cluster version first.** 3.0.0 raises the chart's floor to Kubernetes **1.31**, up from the 1.23 that 2.x enforced. The PodDisruptionBudget's `unhealthyPodEvictionPolicy` is stable only from 1.31. On an older cluster `helm upgrade` refuses to run and nothing below this line applies — upgrade the cluster, or stay on 2.x.
+- **Kubernetes 1.31 or later.** On an older cluster `helm upgrade` refuses to
+  run. Upgrade the cluster first, or stay on chart 2.x. The supported Helm
+  versions are listed under [Prerequisites](README.md#prerequisites).
+- **The action server, Duckling and Rasa Pro Services are no longer in this
+  chart.** If you use them, see [What behaves differently](#what-behaves-differently)
+  before you upgrade.
+- **Plan a short downtime.** Step 6 deletes the Rasa Pro Deployment.
 
-Six changes need work **outside** your values file. Everything else is a values edit or a changed default.
+## Steps
 
-### 1. Delete the Deployment first — the selector is immutable
+Do steps 1 to 5 in your values file and Secrets first. Step 6 is the upgrade
+itself.
 
-`app.kubernetes.io/name` is now the chart name (`rasa`), not the release fullname. It is part of `Deployment.spec.selector`, which Kubernetes will not let you change, so `helm upgrade` **fails** on an existing release.
+### 1. Move your `endpoints.yml` settings into `rasa.integrations`
+
+The default image refuses to start when an `endpoints.yml` exists, and reads
+these settings from `integrations.yml` instead. The chart no longer renders
+`endpoints.yml`. The old `rasa.settings.endpoints` and `endpointsRaw` values are
+ignored without an error, so a forgotten `tracker_store` silently falls back to
+an in-memory store and you lose conversations on every restart.
+
+| `endpoints.yml` block | Where it goes in 3.0.0 |
+|---|---|
+| `tracker_store`, `lock_store`, `event_broker`, `timer_store`, `secrets_manager`, `tracing`, `metrics`, `recordings` | `rasa.integrations.<same key>` |
+| `models` (remote model server) | `rasa.integrations.rasa_model_server` |
+| `model_groups` | `rasa.integrations.model_groups`, and name the orchestrator group in your project's `agent.yml` as `orchestrator.model_group` |
+| `action_endpoint` | No equivalent. Move custom actions to `@tool` functions in your project, or to `rasa.integrations.mcp_servers`. |
+| `nlg` | No equivalent. Set `metadata: rephrase: true` on the response in `responses.yml`. |
+| A raw file in `rasa.settings.endpointsRaw` | Merge it into the file you pass as `rasa.integrationsRaw`. |
+
+`rasa.integrations` replaces the whole `integrations.yml` of your trained
+project, so supply the complete file. If you mount your own `endpoints.yml` at
+`/app`, remove it. For the full list of accepted keys, see
+[integrations.yml](https://mantle.rasa.com/reference/integrations-yml#keys-this-file-does-not-accept).
+
+### 2. Point the licence at your existing Secret key
+
+The licence setting moved from `rasaProLicense` to `rasa.license`, and its
+default Secret key is now `RASA_LICENSE`. If your Secret still uses the old key
+name, the pod fails with `CreateContainerConfigError`. Either rename the key in
+the Secret, or point the chart at the old name:
+
+```yaml
+rasa:
+  license:
+    secretName: rasa-secrets
+    secretKey: rasaProLicense   # the key name in your existing Secret
+```
+
+The default keys for `rasa.authToken` and `rasa.jwtSecret` are now `AUTH_TOKEN`
+and `JWT_SECRET`, if you use them.
+
+### 3. Give the HTTP API a credential
+
+The API stays on (`rasa.enableApi: true`) and has no credential by default. If
+the API is reachable from outside the cluster (an ingress, a non-`ClusterIP`
+Service, or `hostNetwork`) and has no credential, the render fails. Inside the
+cluster only, you get a warning.
+
+Set `rasa.authToken` or `rasa.jwtSecret`. If something in front of Rasa Pro
+already authenticates callers, set `rasa.allowUnauthenticatedApi: true` instead.
+
+### 4. Set `persistence.storageClassName`
+
+Only if `persistence.create` is `true`. The value is now required, because
+leaving it empty made the next upgrade fail on the immutable PersistentVolumeClaim.
+
+For an existing claim, use the class it is already bound to:
+
+```console
+kubectl get pvc rasa-pro-data-pvc-<namespace> -n <namespace> \
+  -o jsonpath='{.spec.storageClassName}'
+```
+
+```yaml
+persistence:
+  create: true
+  storageClassName: gp3   # the value the command printed
+```
+
+With `persistence.hostPath.enabled: true`, set it to `""`.
+
+### 5. Move models from `/app/models` to `/app/builds`
+
+The default image reads and writes models in `/app/builds`, and the chart's
+models volume is now mounted there. Change anything that puts a model at the old
+path:
+
+- `initContainers` that download a model
+- `extraVolumeMounts` at `/app/models`
+- custom images with a model built into `/app/models`
+
+### 6. Delete the Deployment, then upgrade
+
+The Deployment's label selector changed, and Kubernetes does not allow changing
+it in place, so `helm upgrade` fails until the old Deployment is gone:
 
 ```console
 kubectl delete deployment my-release-rasa -n my-namespace
 helm upgrade my-release oci://europe-west3-docker.pkg.dev/rasa-releases/helm-charts/rasa -n my-namespace
 ```
 
-> **Warning:** do **not** use `--cascade=orphan` to dodge the downtime. The orphaned ReplicaSet keeps the old label, so the new selector can never adopt it — the old pods outlive the release, survive `helm uninstall`, and are never garbage collected. They also leave the Service the moment its selector flips, so you get the stranded workload *without* the continuity.
+Do not add `--cascade=orphan`: the old pods would keep running outside the
+release and never be cleaned up. If you cannot afford the downtime, install 3.0.0
+as a second release and move traffic over yourself.
 
-To avoid downtime, install alongside under a second release name and cut traffic over yourself.
+## Update your values
 
-### 2. Rename the licence key inside your Secret
+### Deployment settings moved to the top level
 
-The values key `rasaProLicense` is now `rasa.license`, and the default Secret keys are upper snake case (`RASA_LICENSE`, `AUTH_TOKEN`, `JWT_SECRET`) to match the variables they populate. A chart cannot rename a key inside your Secret, so the pod fails with `CreateContainerConfigError` until you either rename it there or pin the old name:
-
-```yaml
-rasa:
-  license:
-    secretName: rasa-secrets
-    secretKey: rasaProLicense   # your existing key
-```
-
-The licence now reaches the container as `RASA_LICENSE`; `RASA_PRO_LICENSE` is deprecated upstream and no longer set.
-
-### 3. The HTTP API is unauthenticated unless you give it a credential
-
-`rasa.enableApi` stays `true` and `rasa.authToken`/`rasa.jwtSecret` are unset. The chart cannot default the API off: `rasa run` exits when it has neither a model nor the API to load one through.
-
-| state | behaviour |
-|---|---|
-| no credential, ClusterIP only | install-time warning |
-| no credential **and** `ingress.enabled`, `service.type` ≠ `ClusterIP`, or `hostNetwork` | **render fails** |
-| `rasa.allowUnauthenticatedApi: true` | both suppressed |
-
-A ClusterIP Service is not a security boundary, and a route added outside this chart is invisible to it — the refusal covers what the chart can prove it is doing, the warning covers the rest. Satisfy it with `rasa.authToken`, `rasa.jwtSecret`, or an `AUTH_TOKEN`/`JWT_SECRET` entry via the root-level `overrideEnv`, `extraEnv` or `envFrom`.
-
-### 4. `persistence.storageClassName` is required when `persistence.create` is true
-
-Previously this could be left unset, and the PersistentVolumeClaim silently inherited whatever StorageClass the cluster defaults to. The schema now rejects an unset value:
-
-```
-rasa:
-- at '/persistence': missing property 'storageClassName'
-```
-
-Two reasons. On a cluster with no default StorageClass the claim stayed `Pending` forever with nothing pointing at the cause. And on a cluster that has one, the install succeeded and the next upgrade failed. The chart rendered the key with a null value, and a field the chart renders is a field Helm manages; the `DefaultStorageClass` admission plugin substituted the cluster default at install, so every later upgrade reconciled that drift back towards null against an immutable PersistentVolumeClaim spec:
-
-```
-PersistentVolumeClaim "rasa-pro-data-pvc-<namespace>" is invalid:
-spec: Forbidden: spec is immutable after creation
-```
-
-**If you already have a claim from an earlier install**, set the value to the class it is already bound to — the same edit fixes the upgrade:
-
-```console
-$ kubectl get pvc rasa-pro-data-pvc-<namespace> -n <namespace> \
-    -o jsonpath='{.spec.storageClassName}'
-```
+`rasa.*` now holds only Rasa's own settings: `port`, `enableApi`, `cors`,
+`authToken`, `jwtSecret`, `license`, `integrations`, `telemetry`, `logging`,
+`environment`, `debugMode` and `mountDefaultConfigmap`. Everything about the
+Kubernetes workload is at the top level:
 
 ```yaml
-persistence:
-  create: true
-  storageClassName: gp3   # whatever the command above printed
-```
-
-Set it to `""` to bind a classless PersistentVolume instead — that is what you want alongside `persistence.hostPath.enabled: true`, which creates exactly such a volume. `""` is an explicit empty string, not the same as leaving the key unset, and admission leaves it alone.
-
-### 5. `endpoints.yml` is gone — move every block into `rasa.integrations`
-
-The default image (the chart's `appVersion`) **fails startup** when an `endpoints.yml` exists at the project root, and reads everything it held from `integrations.yml`. The chart no longer renders or mounts one: `rasa.settings.endpoints` and `rasa.settings.endpointsRaw` have no 3.0.0 equivalent of the same name.
-
-They are **ignored, not rejected**. A leftover `tracker_store` is silently dropped and conversations stay in memory, lost on every restart. Move each block before upgrading:
-
-| `endpoints.yml` block | 3.0.0 |
-|---|---|
-| `tracker_store`, `lock_store`, `event_broker`, `timer_store`, `secrets_manager` | `rasa.integrations.<same key>` |
-| `tracing`, `metrics` | `rasa.integrations.<same key>` |
-| `models` (remote model server) | `rasa.integrations.rasa_model_server` |
-| `model_groups` | `rasa.integrations.model_groups`; name the orchestrator group in your project's `agent.yml` as `orchestrator.model_group` — an `llm:` section is rejected |
-| `recordings` | `rasa.integrations.recordings` |
-| `action_endpoint` | no equivalent — write `@tool` functions in your project, or declare `rasa.integrations.mcp_servers` |
-| `nlg` | no equivalent — set `metadata: rephrase: true` on the response variant in `responses.yml` |
-| raw file via `rasa.settings.endpointsRaw` | merge it into the file you pass as `rasa.integrationsRaw` |
-
-`rasa.integrations` **replaces** the `integrations.yml` in your trained project, so supply the whole file. With both `rasa.integrations` and `rasa.integrationsRaw` empty, or with `mountDefaultConfigmap: false`, the chart creates no ConfigMap and mounts nothing — you then supply `/app/integrations.yml` yourself, baked into the image or mounted through `extraVolumes`; see [Running without the chart's ConfigMap](README.md#mount-configuration-options). Remove any `endpoints.yml` you mount at `/app`.
-
-See [Keys this file does not accept](https://mantle.rasa.com/reference/integrations-yml#keys-this-file-does-not-accept) for the full list.
-
-### 6. The models volume moved from `/app/models` to `/app/builds`
-
-The default image reads and writes models in `/app/builds`; it no longer looks in `/app/models`. The chart's `models` volume (`mountModelsVolume`) is now mounted at `/app/builds`. Move everything that put a model at the old path:
-
-- `initContainers` that download a model — change their `volumeMounts` and target path to `/app/builds`.
-- `extraVolumeMounts` that mount models at `/app/models`.
-- Custom images with a model baked into `/app/models`.
-
-A reinstall (`helm uninstall` then `helm install`) is recommended over an in-place upgrade.
-
-### Deployment settings moved to the chart root
-
-`rasa.*` now holds **only Rasa's own configuration** — `port`, `enableApi`, `cors`, `authToken`, `jwtSecret`, `license`, `integrations`, `telemetry`, `logging`, `environment`, `debugMode`, `mountDefaultConfigmap`. Everything that describes the Kubernetes workload moved to the root.
-
-The old split was arbitrary: `podLabels` was at the root while `podAnnotations` sat under `rasa`, `imagePullSecrets` at the root while `image` was nested, `networkPolicy` at the root while `service` and `ingress` were nested.
-
-```text
-before                    after
-──────────────────────    ──────────────────────
-rasa:                     replicaCount: 2
-  replicaCount: 2         image:
-  image:                    tag: "3.20.0"
-    tag: "3.20.0"         resources: {}
-  resources: {}           rasa:
-  port: 5005                port: 5005
+# 2.x                      # 3.0.0
+rasa:                      replicaCount: 2
+  replicaCount: 2          image:
+  image:                     tag: "3.20.0"
+    tag: "3.20.0"          rasa:
+  port: 5005                 port: 5005
 ```
 
 ### Renamed and removed keys
 
-Old keys are **ignored, not rejected**, so anything left behind is silently dropped.
+Old keys are **ignored, not rejected**. A key you forget to move is dropped
+without any error, so check your values file against this table.
 
-| old | new |
+| 2.x | 3.0.0 |
 |---|---|
 | `rasa.settings.*` | `rasa.*` |
 | `rasaProLicense` | `rasa.license` |
-| `rasa.image`, `rasa.replicaCount`, `rasa.strategy`, `rasa.resources`, `rasa.autoscaling` | root: `image`, `replicaCount`, … |
-| `rasa.service`, `rasa.ingress`, `rasa.persistence`, `rasa.livenessProbe`, `rasa.readinessProbe`, `rasa.lifecycle` | root |
-| `rasa.nodeSelector`, `rasa.tolerations`, `rasa.affinity`, `rasa.topologySpreadConstraints` | root |
-| `rasa.podAnnotations`, `rasa.podSecurityContext`, `rasa.containerSecurityContext`, `rasa.serviceAccount`, `rasa.automountServiceAccountToken`, `rasa.terminationGracePeriodSeconds` | root |
-| `rasa.command`, `rasa.args`, `rasa.extraArgs`, `rasa.overrideEnv`, `rasa.extraEnv`, `rasa.envFrom` | root |
-| `rasa.initContainers`, `rasa.extraContainers`, `rasa.extraVolumes`, `rasa.extraVolumeMounts`, `rasa.mountModelsVolume` | root |
-| `additionalArgs` / `additionalEnv` / `additionalContainers` | `extraArgs` / `extraEnv` / `extraContainers` |
-| `volumes` / `volumeMounts` | `extraVolumes` / `extraVolumeMounts` |
+| `rasa.image`, `rasa.replicaCount`, `rasa.strategy`, `rasa.resources`, `rasa.autoscaling` | top level: `image`, `replicaCount`, `strategy`, `resources`, `autoscaling` |
+| `rasa.service`, `rasa.ingress`, `rasa.persistence`, `rasa.livenessProbe`, `rasa.readinessProbe`, `rasa.lifecycle` | top level |
+| `rasa.nodeSelector`, `rasa.tolerations`, `rasa.affinity`, `rasa.topologySpreadConstraints` | top level |
+| `rasa.podAnnotations`, `rasa.podSecurityContext`, `rasa.containerSecurityContext`, `rasa.serviceAccount`, `rasa.automountServiceAccountToken`, `rasa.terminationGracePeriodSeconds` | top level |
+| `rasa.command`, `rasa.args`, `rasa.extraArgs`, `rasa.overrideEnv`, `rasa.extraEnv`, `rasa.envFrom` | top level |
+| `rasa.initContainers`, `rasa.extraContainers`, `rasa.extraVolumes`, `rasa.extraVolumeMounts`, `rasa.mountModelsVolume` | top level |
+| `additionalArgs`, `additionalEnv`, `additionalContainers` | `extraArgs`, `extraEnv`, `extraContainers` |
+| `volumes`, `volumeMounts` | `extraVolumes`, `extraVolumeMounts` |
 | `global.additionalDeploymentLabels` | `global.extraDeploymentLabels` |
-| `rasa.credentials` / `rasa.credentialsRaw` | `rasa.integrations` / `rasa.integrationsRaw` |
-| `rasa.settings.endpoints` / `rasa.settings.endpointsRaw` | `rasa.integrations` / `rasa.integrationsRaw` — see [5](#5-endpointsyml-is-gone--move-every-block-into-rasaintegrations) |
+| `rasa.credentials`, `rasa.credentialsRaw` | `rasa.integrations`, `rasa.integrationsRaw` |
+| `rasa.settings.endpoints`, `rasa.settings.endpointsRaw` | `rasa.integrations`, `rasa.integrationsRaw` (see [step 1](#1-move-your-endpointsyml-settings-into-rasaintegrations)) |
 | `useDefaultArgs: false` | `args: []` |
 | `rasa.enabled`, `rasa.scheme`, `rasa.ducklingHttpUrl` | removed |
 | `actionServer`, `duckling`, `rasaProServices` | removed |
 
-`args` now has three states: unset builds the arguments and appends `extraArgs`; a list replaces them; `[]` means no arguments at all, for when `command` runs something other than the Rasa server.
+`args` has three states: leave it unset to let the chart build the arguments
+(plus `extraArgs`), give a list to replace them, or set `[]` for no arguments.
 
-Nulling a block to blank it is now rejected up front. 2.6.0 shipped no
-`required` list, so `networkPolicy: null` either crashed the render with
-`nil pointer evaluating interface {}.enabled` or was silently ignored,
-depending on the block. 3.0.0 declares fourteen top-level blocks required —
-`rasa`, `image`, `serviceAccount`, `podSecurityContext`,
-`containerSecurityContext`, `service`, `livenessProbe`, `readinessProbe`,
-`ingress`, `autoscaling`, `persistence`, `networkPolicy`, `podDisruptionBudget`,
-`global` — plus `license`, `telemetry` and `logging` under `rasa`. Helm rejects
-a missing one before rendering starts:
+### Don't set a block to `null`
 
-```text
-values don't meet the specifications of the schema(s):
-- at '': missing property 'service'
-```
+Top-level blocks such as `networkPolicy`, `service` and `persistence` are
+required. Setting one to `null` to switch it off fails at install time with
+`missing property '<name>'`. Use the block's own switch instead, such as
+`networkPolicy.enabled: false` or `persistence.create: false`.
 
-Use the block's own toggle instead — `networkPolicy.enabled: false`,
-`autoscaling.enabled: false`, `persistence.create: false` — or leave the block
-at its default.
+## What behaves differently
 
-### Changed defaults and behaviour
-
-| change | what to do |
+| Change | What to do |
 |---|---|
-| The action server is gone | `actionServer` is removed and `action_endpoint` has no equivalent — move custom actions to `@tool` functions or `mcp_servers` **before** upgrading. See [5](#5-endpointsyml-is-gone--move-every-block-into-rasaintegrations). |
-| `RASA_DUCKLING_HTTP_URL` no longer emitted | Set it through `extraEnv` if you run Duckling. |
-| NetworkPolicies are release-scoped | They previously selected *every* pod in the namespace. Set `dnsNamespace`, `egressPorts` and `allowIngressFrom` — see [Network Policies](README.md#network-policies). |
-| `ingress.hosts` is empty | Supply hosts, or enabling the ingress is refused at render time. |
-| Restricted Pod Security Standard by default | `allowPrivilegeEscalation: false`, `capabilities.drop: [ALL]`, `runAsNonRoot: true`, `seccompProfile: RuntimeDefault`. No `runAsUser`, so volume ownership is unchanged. |
-| `automountServiceAccountToken: false` | Set `true` for a sidecar that calls the Kubernetes API. |
-| `appVersion` drives the image tag | `image.tag` defaults to `""` and follows `appVersion`, so **a chart upgrade moves the image**. Set an exact tag to pin. |
-| Ports follow `rasa.port`, not `service.port` | `service.targetPort` is empty by default and follows `rasa.port`. Set it only for a different or named port. |
-| `rasa.cors` is a plain string | The secret-reference form was never read and rendered `map[...]` into `--cors`. Remove it. |
-
-> **Custom images:** `runAsNonRoot: true` needs a numeric non-root `USER` (the stock image is `USER 1001`). An image running as root, or declaring `USER` by name, fails with `CreateContainerConfigError`. Check with `docker image inspect --format '{{.Config.User}}' <your-image>`, or opt out via `containerSecurityContext.runAsNonRoot: false`.
+| The action server is gone | Move custom actions to `@tool` functions or `rasa.integrations.mcp_servers` before you upgrade (see [step 1](#1-move-your-endpointsyml-settings-into-rasaintegrations)). |
+| Duckling is gone, and the chart no longer sets `RASA_DUCKLING_HTTP_URL` | If you run Duckling yourself, set the variable in `extraEnv`. |
+| Network policies cover only this release | They used to select every pod in the namespace. With `networkPolicy.enabled`, also set `dnsNamespace`, `egressPorts` and `allowIngressFrom` (see [Network Policies](README.md#network-policies)). |
+| `ingress.hosts` is empty by default | Add a host when you enable the ingress, or the render fails. |
+| The image tag follows the chart | `image.tag` is empty by default and uses the chart's `appVersion`, so a chart upgrade also upgrades Rasa Pro. Set `image.tag` to pin a version. |
+| Restricted Pod Security Standard by default | Containers run as non-root, with no privilege escalation and no capabilities. A custom image must declare a numeric non-root `USER`, or it fails with `CreateContainerConfigError`. To opt out, set `containerSecurityContext.runAsNonRoot: false`. |
+| No Kubernetes API token in the pod | `automountServiceAccountToken` is `false`. Set it to `true` only for a sidecar that calls the Kubernetes API. |
+| The container port follows `rasa.port` | `service.targetPort` is empty by default. Set it only for a different or named port. |
+| `rasa.cors` is a plain string | Remove any secret-reference form: it was never read. |

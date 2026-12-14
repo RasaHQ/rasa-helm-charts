@@ -125,6 +125,14 @@ initContainers: []
   #   command: ["/bin/sh", "-c"]
   #   args:
   #     - cd /app/builds/ && wget <PATH_TO_INITIAL_MODEL> -O model.tar.gz
+  #   securityContext:         # required in namespaces enforcing the restricted standard
+  #     runAsNonRoot: true
+  #     runAsUser: 1001        # same UID as the Rasa image, so Rasa can read the file
+  #     allowPrivilegeEscalation: false
+  #     capabilities:
+  #       drop: [ALL]
+  #     seccompProfile:
+  #       type: RuntimeDefault
   #   volumeMounts:
   #     - mountPath: /app/builds
   #       name: models
@@ -373,7 +381,7 @@ networkPolicy:
   enabled: false
   # -- Default-deny all ingress and egress before more specific rules apply.
   denyAll: false
-  # -- Node IP ranges allowed to reach pods. Required for kubelet probes when enabled.
+  # -- Node IP ranges, needed for kubelet probes. Once set, the pods accept traffic only from these ranges (on rasa.port) and from allowIngressFrom, even with denyAll false, and may send traffic to these ranges on any port.
   nodeCIDR: []
     # - ipBlock:
     #     cidr: 0.0.0.0/0
@@ -385,7 +393,7 @@ networkPolicy:
       protocol: TCP
     - port: 80
       protocol: TCP
-  # -- Peers allowed to reach the server port. Required with denyAll; nodeCIDR only covers kubelet probes.
+  # -- Peers allowed to reach the server port, such as your ingress controller. Needed with denyAll, and whenever nodeCIDR is set.
   allowIngressFrom: []
     # - namespaceSelector:
     #     matchLabels:
@@ -395,11 +403,11 @@ networkPolicy:
 global:
   # See: https://kubernetes.io/docs/concepts/overview/working-with-objects/labels/
   extraDeploymentLabels: {}
-  # -- Sets the host of every ingress rule. Overrides rasa.ingress.hosts[*].host rather than acting as a fallback.
+  # -- Sets the host of every ingress rule. Overrides ingress.hosts[*].host rather than acting as a fallback.
   ingressHost:
-  # -- Annotations added to the ingress. Merged with rasa.ingress.annotations, which wins.
+  # -- Annotations added to the ingress. Merged with ingress.annotations, which wins.
   ingressAnnotations: {}
-  # -- Ingress class. Used only when rasa.ingress.className is empty.
+  # -- Ingress class. Used only when ingress.className is empty.
   ingressClassName: ""
 
 # -- Let the pod use the node network namespace.

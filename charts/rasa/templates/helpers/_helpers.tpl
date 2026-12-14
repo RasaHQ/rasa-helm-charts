@@ -49,7 +49,7 @@ app.kubernetes.io/version: {{ .Chart.AppVersion | quote }}
 Selector labels for Rasa OSS/Plus
 */}}
 {{- define "rasa.selectorLabels" -}}
-app.kubernetes.io/name: {{ include "rasa.name" . }}
+app.kubernetes.io/name: {{ include "rasa.name" . | quote }}
 app.kubernetes.io/instance: {{ .Release.Name }}
 {{- end }}
 
@@ -118,15 +118,27 @@ Determine rasa server to run with arguments
 {{/*
 Report whether the chart itself starts the Rasa HTTP API.
 
-enableApi alone does not answer this: --enable-api is only rendered when the
-chart builds the arguments, which it skips when rasa.args is set. rasa.command
-is deliberately not part of this — command and args render independently, so
-overriding the entrypoint leaves --enable-api in place. Arguments you supply
-yourself are opaque, so an --enable-api inside rasa.args or extraArgs is
-invisible here.
+The arguments the container gets decide it, mirroring deployment.yaml: with
+args set, only args render; otherwise the chart builds them, with --enable-api
+when rasa.enableApi is true, and appends extraArgs. An --enable-api entry in
+whichever list renders counts. rasa.command is deliberately not part of this —
+command and args render independently, so overriding the entrypoint leaves
+--enable-api in place.
 */}}
 {{- define "rasa.apiServed" -}}
-{{- if and .Values.rasa.enableApi (kindIs "invalid" .Values.args) -}}
+{{- $served := false -}}
+{{- $userArgs := .Values.extraArgs -}}
+{{- if kindIs "invalid" .Values.args -}}
+{{-   $served = .Values.rasa.enableApi -}}
+{{- else -}}
+{{-   $userArgs = .Values.args -}}
+{{- end -}}
+{{- range ($userArgs | default list) -}}
+{{-   if contains "--enable-api" (toString .) -}}
+{{-     $served = true -}}
+{{-   end -}}
+{{- end -}}
+{{- if $served -}}
 true
 {{- end -}}
 {{- end -}}
@@ -138,8 +150,9 @@ rasa.overrideEnv replaces the generated environment block, so it decides which
 list to scan: a token in extraEnv is discarded as soon as overrideEnv is
 non-empty, and an authToken or jwtSecret with it. Both this and deployment.yaml
 test truthiness, so an empty overrideEnv keeps the generated block in both.
-envFrom is opaque at render time and counts as authenticated rather than
-blocking a legitimate install.
+envFrom is opaque at render time, so it does not count: a credential imported
+through envFrom must also be declared, as rasa.authToken / rasa.jwtSecret or an
+AUTH_TOKEN / JWT_SECRET entry in extraEnv or overrideEnv.
 */}}
 {{- define "rasa.apiAuthenticated" -}}
 {{- $named := false -}}
@@ -149,7 +162,7 @@ blocking a legitimate install.
 {{-     $named = true -}}
 {{-   end -}}
 {{- end -}}
-{{- if or $named .Values.envFrom (and (or .Values.rasa.authToken .Values.rasa.jwtSecret) (not .Values.overrideEnv)) -}}
+{{- if or $named (and (or .Values.rasa.authToken .Values.rasa.jwtSecret) (not .Values.overrideEnv)) -}}
 true
 {{- end -}}
 {{- end -}}
@@ -216,7 +229,7 @@ arbitrary and not inspected. extraEnv is additive, so it is not checked.
 
 {{- define "rasa.validateApiExposure" -}}
 {{- if and (include "rasa.apiUnauthenticated" .) (include "rasa.apiRouted" .) -}}
-{{- fail "This release routes traffic to an unauthenticated Rasa HTTP API, model-management endpoints included, because rasa.enableApi is true and no credential reaches the container. Set rasa.authToken or rasa.jwtSecret (overrideEnv discards both, since it replaces the generated environment), or add AUTH_TOKEN / JWT_SECRET via overrideEnv, extraEnv or envFrom. Otherwise set rasa.enableApi=false, stop routing to it (ingress.enabled, a non-ClusterIP service.type, hostNetwork), or set rasa.allowUnauthenticatedApi=true if something in front already authenticates callers." -}}
+{{- fail "This release routes traffic to an unauthenticated Rasa HTTP API, model-management endpoints included, because rasa.enableApi is true and no credential reaches the container. Set rasa.authToken or rasa.jwtSecret (overrideEnv discards both, since it replaces the generated environment), or add AUTH_TOKEN / JWT_SECRET via overrideEnv or extraEnv (a credential imported through envFrom must be declared there too). Otherwise set rasa.enableApi=false, stop routing to it (ingress.enabled, a non-ClusterIP service.type, hostNetwork), or set rasa.allowUnauthenticatedApi=true if something in front already authenticates callers." -}}
 {{- end -}}
 {{- end -}}
 
@@ -244,7 +257,7 @@ Usage: include "rasa.mergedConfig" (dict "structured" ... "raw" ... "field" "int
 {{-   end -}}
 {{- end -}}
 {{- if .structured -}}
-{{-   $merged = merge (deepCopy .structured) $merged -}}
+{{-   $merged = mustMergeOverwrite $merged (deepCopy .structured) -}}
 {{- end -}}
 {{- if $merged -}}
 {{- toYaml $merged -}}
@@ -277,6 +290,11 @@ the operator sees "hosts is empty" while looking at a block describing hosts.
 {{- $why = printf " These keys are not chart values, so they were ignored: %s. Use ingress.className rather than ingressClassName; the chart builds the rest of the spec itself." (join ", " $raw) -}}
 {{- end -}}
 {{- fail (printf "ingress.enabled is true but ingress.hosts is empty, so the ingress would route nothing.%s\n\n  hosts:\n    - host: my.example.com\n      paths:                       # backend is this release's Service\n        - {path: /, pathType: Prefix}\n      extraPaths:                  # backend is whatever you name\n        - {path: /other, pathType: Prefix, serviceName: other-svc, servicePort: 8080}\n\nOr set ingress.enabled=false and route to the Service yourself." $why) -}}
+{{- end -}}
+{{- range .Values.ingress.hosts -}}
+{{-   if not (or .paths .extraPaths) -}}
+{{-     fail (printf "ingress.hosts entry %q has neither paths nor extraPaths, so its rule would route nothing and Kubernetes rejects it. Add at least one entry to paths (backend: this release's Service) or extraPaths." (toString .host)) -}}
+{{-   end -}}
 {{- end -}}
 {{- end -}}
 

@@ -2,7 +2,7 @@
 
 A Rasa Pro Helm chart for Kubernetes
 
-![Version: 3.0.0-rc.31](https://img.shields.io/badge/Version-3.0.0--rc.31-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: 3.23.0](https://img.shields.io/badge/AppVersion-3.23.0-informational?style=flat-square)
+![Version: 3.0.0-rc.32](https://img.shields.io/badge/Version-3.0.0--rc.32-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: 3.23.0](https://img.shields.io/badge/AppVersion-3.23.0-informational?style=flat-square)
 
 ## Prerequisites
 
@@ -84,7 +84,7 @@ You can install the chart from either the OCI registry or the GitHub Helm reposi
 To install the chart with the release name `my-release`:
 
 ```console
-helm install my-release oci://europe-west3-docker.pkg.dev/rasa-releases/helm-charts/rasa --version 3.0.0-rc.31
+helm install my-release oci://europe-west3-docker.pkg.dev/rasa-releases/helm-charts/rasa --version 3.0.0-rc.32
 ```
 
 ### Option 2: Install from GitHub Helm Repository
@@ -99,7 +99,7 @@ helm repo update
 Then install the chart:
 
 ```console
-helm install my-release rasa/rasa --version 3.0.0-rc.31
+helm install my-release rasa/rasa --version 3.0.0-rc.32
 ```
 
 ## Upgrading the Chart
@@ -409,7 +409,8 @@ rasa:
             model: gpt-4o
             api_key: ${OPENAI_API_KEY}
     channels:
-      - name: rest
+      rest:
+        enabled: true
 ```
 
 > **Warning:** this mount **replaces** the `integrations.yml` inside your trained project. Supply the whole file, including the group `agent.yml` names in `orchestrator.model_group`, or the server fails validation at startup.
@@ -424,7 +425,7 @@ See the [integrations.yml reference](https://mantle.rasa.com/reference/integrati
 
 ```console
 helm install my-release oci://europe-west3-docker.pkg.dev/rasa-releases/helm-charts/rasa \
-  --version 3.0.0-rc.31 \
+  --version 3.0.0-rc.32 \
   --set-file rasa.integrationsRaw=./integrations.yml
 ```
 
@@ -435,7 +436,7 @@ spec:
   sources:
     - repoURL: https://github.com/RasaHQ/rasa-helm-charts
       chart: rasa
-      targetRevision: 3.0.0-rc.31
+      targetRevision: 3.0.0-rc.32
       helm:
         fileParameters:
           - name: rasa.integrationsRaw
@@ -575,6 +576,14 @@ initContainers:
     command: ["/bin/sh", "-c"]
     args:
       - wget https://my-model-server.example.com/models/model.tar.gz -O /app/builds/model.tar.gz
+    securityContext:         # required in namespaces enforcing the restricted standard
+      runAsNonRoot: true
+      runAsUser: 1001        # same UID as the Rasa image, so Rasa can read the file
+      allowPrivilegeEscalation: false
+      capabilities:
+        drop: [ALL]
+      seccompProfile:
+        type: RuntimeDefault
     volumeMounts:
       - mountPath: /app/builds
         name: models
@@ -585,6 +594,10 @@ initContainers:
 To expose the Rasa API externally, enable the ingress resource. The example below uses nginx with TLS managed by cert-manager:
 
 ```yaml
+rasa:
+  authToken:                 # an exposed API needs a credential
+    secretName: rasa-secrets
+    secretKey: AUTH_TOKEN
 ingress:
   enabled: true
   className: "nginx"
@@ -601,6 +614,9 @@ ingress:
         - rasa.example.com
 ```
 
+If the ingress itself authenticates callers, set `rasa.allowUnauthenticatedApi: true`
+instead of a token. See [Configuring API Authentication](#configuring-api-authentication).
+
 #### Shared ingress settings
 
 The `global` block carries three ingress settings so an ingress class, a set of annotations and a host can be declared once instead of being repeated:
@@ -613,11 +629,11 @@ global:
   ingressHost: rasa.example.com
 ```
 
-`global.ingressClassName` and `global.ingressAnnotations` are defaults that `rasa.ingress` overrides. A non-empty `rasa.ingress.className` wins outright, and `rasa.ingress.annotations` wins per key while non-conflicting global annotations still merge in.
+`global.ingressClassName` and `global.ingressAnnotations` are defaults that `ingress` overrides. A non-empty `ingress.className` wins outright, and `ingress.annotations` wins per key while non-conflicting global annotations still merge in.
 
-> **Note:** `global.ingressHost` behaves differently. It overrides `rasa.ingress.hosts[*].host` instead of falling back to it, so leave it unset if you need per-host values.
+> **Note:** `global.ingressHost` behaves differently. It overrides `ingress.hosts[*].host` instead of falling back to it, so leave it unset if you need per-host values.
 
-`global.ingressHost` sets the ingress rule host and nothing else. TLS is a separate list that the chart does not derive from it, so a single-host deployment repeats the hostname under `rasa.ingress.tls`:
+`global.ingressHost` sets the ingress rule host and nothing else. TLS is a separate list that the chart does not derive from it, so a single-host deployment repeats the hostname under `ingress.tls`:
 
 ```yaml
 global:
@@ -629,7 +645,7 @@ ingress:
         - rasa.example.com
 ```
 
-Keep the two in sync. If `global.ingressHost` changes and `rasa.ingress.tls[*].hosts` is left behind, the chart still renders and applies without complaint: the ingress serves the new host while the TLS section claims the old one, so the controller finds no certificate matching the host it serves and falls back to its default. The symptom is a browser certificate warning rather than a Helm error, which makes it easy to miss.
+Keep the two in sync. If `global.ingressHost` changes and `ingress.tls[*].hosts` is left behind, the chart still renders and applies without complaint: the ingress serves the new host while the TLS section claims the old one, so the controller finds no certificate matching the host it serves and falls back to its default. The symptom is a browser certificate warning rather than a Helm error, which makes it easy to miss.
 
 Because Helm propagates `global` down the dependency tree after user overrides are merged, a parent chart that bundles this one can set these under its own `global` block and have them reach this chart.
 
@@ -689,7 +705,7 @@ topologySpreadConstraints:
     whenUnsatisfiable: DoNotSchedule
     labelSelector:
       matchLabels:
-        app.kubernetes.io/name: my-release-rasa
+        app.kubernetes.io/name: rasa
         app.kubernetes.io/instance: my-release
 ```
 
@@ -718,7 +734,7 @@ A shared `podLabels` key is preferable to selecting on `app.kubernetes.io/instan
           - key: app.kubernetes.io/name
             operator: In
             values:
-              - my-release-rasa
+              - rasa
               - my-action-server
 ```
 
@@ -740,8 +756,11 @@ budget carrying both:
 ```yaml
 podDisruptionBudget:
   enabled: true
-  minAvailable: 2
+  minAvailable: 1
 ```
+
+Keep `minAvailable` below the replica count. With `replicaCount: 2`,
+`minAvailable: 2` allows no evictions at all, so every node drain blocks.
 
 > **Warning:** the chart **refuses to render** a budget when the release can run
 > on a single replica — `replicaCount: 1` with autoscaling off, or
@@ -823,9 +842,9 @@ The following table lists all configurable parameters for this chart and their d
 | extraVolumes | list | Additional volumes. | `[]` |
 | fullnameOverride | string | Overrides the full name prefix for all chart resources. | `""` |
 | global.extraDeploymentLabels | object |  | `{}` |
-| global.ingressAnnotations | object | Annotations added to the ingress. Merged with rasa.ingress.annotations, which wins. | `{}` |
-| global.ingressClassName | string | Ingress class. Used only when rasa.ingress.className is empty. | `""` |
-| global.ingressHost | string | Sets the host of every ingress rule. Overrides rasa.ingress.hosts[*].host rather than acting as a fallback. | `nil` |
+| global.ingressAnnotations | object | Annotations added to the ingress. Merged with ingress.annotations, which wins. | `{}` |
+| global.ingressClassName | string | Ingress class. Used only when ingress.className is empty. | `""` |
+| global.ingressHost | string | Sets the host of every ingress rule. Overrides ingress.hosts[*].host rather than acting as a fallback. | `nil` |
 | hostAliases | list | Pod-level hostname resolution overrides. | `[]` |
 | hostNetwork | bool | Let the pod use the node network namespace. | `false` |
 | image.pullPolicy | string | Image pull policy. | `"IfNotPresent"` |
@@ -853,12 +872,12 @@ The following table lists all configurable parameters for this chart and their d
 | livenessProbe.timeoutSeconds | int | Liveness probe timeout, seconds. | `5` |
 | mountModelsVolume | bool | Mount an emptyDir for models at /app/builds. | `true` |
 | nameOverride | string | Overrides the chart name used in resource names. | `""` |
-| networkPolicy.allowIngressFrom | list | Peers allowed to reach the server port. Required with denyAll; nodeCIDR only covers kubelet probes. | `[]` |
+| networkPolicy.allowIngressFrom | list | Peers allowed to reach the server port, such as your ingress controller. Needed with denyAll, and whenever nodeCIDR is set. | `[]` |
 | networkPolicy.denyAll | bool | Default-deny all ingress and egress before more specific rules apply. | `false` |
 | networkPolicy.dnsNamespace | string | Namespace running cluster DNS, matched on kubernetes.io/metadata.name. | `"kube-system"` |
 | networkPolicy.egressPorts | list | Destination ports the server may reach. Defaults cover HTTP and HTTPS only — add your tracker store, broker and model storage ports. | `[{"port":443,"protocol":"TCP"},{"port":80,"protocol":"TCP"}]` |
 | networkPolicy.enabled | bool | Create NetworkPolicy resources. Only explicitly allowed traffic is permitted. | `false` |
-| networkPolicy.nodeCIDR | list | Node IP ranges allowed to reach pods. Required for kubelet probes when enabled. | `[]` |
+| networkPolicy.nodeCIDR | list | Node IP ranges, needed for kubelet probes. Once set, the pods accept traffic only from these ranges (on rasa.port) and from allowIngressFrom, even with denyAll false, and may send traffic to these ranges on any port. | `[]` |
 | nodeSelector | object | Node selector. | `{}` |
 | overrideEnv | list | Replaces the generated environment wholesale, including RASA_LICENSE. Empty keeps it. Use extraEnv to add. | `[]` |
 | persistence | object | PersistentVolumeClaim for model data at /app/working-data. | `{"create":false,"hostPath":{"enabled":false},"storageCapacity":"1Gi","storageClassName":null,"storageRequests":"1Gi"}` |

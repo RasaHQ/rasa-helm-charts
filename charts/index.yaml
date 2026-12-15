@@ -411,6 +411,28 @@ entries:
     version: 0.1.5
   rasa:
   - apiVersion: v2
+    appVersion: 3.23.0-mantle-lite
+    created: "2026-12-15T16:22:12.373535102Z"
+    description: A Rasa Pro Helm chart for Kubernetes
+    digest: ad217b770a873c01c972c081c64145c382e028e36a5b78adc478b7864703cc39
+    home: https://rasa.com
+    keywords:
+    - Kubernetes
+    - Rasa
+    - Rasa Pro
+    kubeVersion: '>=1.31.0-0'
+    maintainers:
+    - email: support@rasa.com
+      name: Rasa Infrastructure and Security Team
+      url: https://github.com/RasaHQ/rasa-helm-charts
+    name: rasa
+    sources:
+    - https://github.com/RasaHQ/rasa-helm-charts/tree/main/charts/rasa
+    type: application
+    urls:
+    - https://github.com/RasaHQ/rasa-helm-charts/releases/download/rasa-3.0.0/rasa-3.0.0.tgz
+    version: 3.0.0
+  - apiVersion: v2
     created: "2026-10-01T16:08:27.367345351Z"
     description: A Rasa Pro Helm chart for Kubernetes
     digest: 5b6eccc08ee1add3ed3772f404d3cd65e10f3aa9ccb06e9bf414e43d05a3d609
@@ -771,6 +793,28 @@ entries:
     - https://github.com/RasaHQ/rasa-helm-charts/releases/download/rasa-1.2.7/rasa-1.2.7.tgz
     version: 1.2.7
   studio:
+  - apiVersion: v2
+    appVersion: 2.0.0
+    created: "2026-12-15T16:37:01.643624082Z"
+    description: A Rasa Studio Helm chart for Kubernetes
+    digest: b4917b21bf11f67fed7ba0fee80a7ff1e95f5ff481617415fe62e9efc7d5df7b
+    home: https://helm.rasa.com
+    keywords:
+    - Kubernetes
+    - Studio
+    - CALM
+    kubeVersion: '>=1.31.0-0'
+    maintainers:
+    - email: support@rasa.com
+      name: Rasa Infrastructure and Security Team
+      url: https://github.com/RasaHQ/rasa-helm-charts
+    name: studio
+    sources:
+    - https://github.com/RasaHQ/rasa-helm-charts/tree/main/charts/studio
+    type: application
+    urls:
+    - https://github.com/RasaHQ/rasa-helm-charts/releases/download/studio-3.0.0/studio-3.0.0.tgz
+    version: 3.0.0
   - apiVersion: v2
     created: "2026-09-23T10:32:40.642334854Z"
     dependencies:
@@ -1182,4 +1226,4 @@ entries:
     urls:
     - https://github.com/RasaHQ/rasa-helm-charts/releases/download/studio-2.1.9/studio-2.1.9.tgz
     version: 2.1.9
-generated: "2026-10-01T16:08:27.367487181Z"
+generated: "2026-12-15T16:37:01.643844015Z"

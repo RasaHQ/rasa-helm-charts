@@ -1,0 +1,48 @@
+{{- include "studio.rasaPro.validate" . -}}
+{{- if and .Values.networkPolicy.enabled .Values.rasaPro.enabled }}
+{{- /*
+The app proxies browser calls to Rasa Pro on 8000, and Rasa Pro calls the app
+back on STUDIO_AUTH_URL. The Ingress type isolates the selected pods, so it is
+added only when another policy already isolates them.
+*/}}
+{{- $ingress := or .Values.networkPolicy.denyAll .Values.networkPolicy.nodeCIDR .Values.networkPolicy.allowIngressFrom }}
+{{- $app := printf "%s\napp.kubernetes.io/component: studio-app" (include "studio.selectorLabels" .) }}
+{{- $rasaPro := include "studio.rasaPro.selectorLabels" . }}
+{{- range list
+  (dict "name" "app-allow-rasa-pro" "self" $app "peer" $rasaPro "in" .Values.app.service.targetPort "out" 8000)
+  (dict "name" "rasa-pro-allow-app" "self" $rasaPro "peer" $app "in" 8000 "out" .Values.app.service.targetPort) }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "studio.fullname" $ }}-{{ .name }}
+  namespace: {{ $.Release.Namespace }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- .self | nindent 6 }}
+  policyTypes:
+  {{- if $ingress }}
+  - Ingress
+  {{- end }}
+  - Egress
+  {{- if $ingress }}
+  ingress:
+  - from:
+    - podSelector:
+        matchLabels:
+          {{- .peer | nindent 10 }}
+    ports:
+    - protocol: TCP
+      port: {{ .in }}
+  {{- end }}
+  egress:
+  - to:
+    - podSelector:
+        matchLabels:
+          {{- .peer | nindent 10 }}
+    ports:
+    - protocol: TCP
+      port: {{ .out }}
+{{- end }}
+{{- end }}

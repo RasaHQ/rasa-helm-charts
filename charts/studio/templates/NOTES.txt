@@ -1,0 +1,43 @@
+CHART NAME: {{ .Chart.Name }}
+CHART VERSION: {{ .Chart.Version }}
+
+Thank you for using Studio Helm Chart!
+By installing and using this software, you agree to be bound by the terms and conditions of the End-User License Agreement (EULA) available at https://rasa.com/eula/. Please review the EULA carefully before proceeding.
+
+** Please be patient while the chart is being installed. **
+
+1. Access Studio:
+
+{{- if .Values.app.ingress.enabled }}
+{{ include "studio.webClientUrl" . }}
+{{- else }}
+  kubectl --namespace {{ .Release.Namespace }} port-forward service/{{ include "studio.fullname" . }}-app 4000:{{ .Values.app.service.port }}
+  echo "Visit http://127.0.0.1:4000 to use Studio"
+
+  The browser must reach Studio at the configured host and scheme, because the API
+  and auth URLs are built from them. A port-forward only works if those match (for
+  example host localhost:4000 with scheme http); otherwise enable ingress.
+{{- end }}
+
+{{- if .Release.IsUpgrade }}
+{{- /*
+Only on upgrade. A fresh install has nothing to migrate, and printing the
+whole block there buried the access instructions above it.
+*/}}
+2. Just upgraded from 2.x? Helm has removed the old 2.x objects. Still to do:
+
+   a) Keycloak is gone; Better Auth serves login at /api/auth/*. Confirm your
+      users exist in Better Auth BEFORE you drop the Keycloak database, then
+      remove the KEYCLOAK_* keys from studio-secrets.
+
+   b) Helm does not track hook objects. Delete a {{ include "studio.fullname" . }}-database-migration
+      Job or a {{ include "studio.fullname" . }}-db-migration ServiceAccount if one is left.
+
+   c) Old values keys are IGNORED, not rejected, so anything left under them is
+      silently dropped: backend (now app), webClient (now app.webClient),
+      keycloak, config.keycloak, config.database.keycloakDatabaseName, and
+      additional* (now extra*).
+
+   Full migration guide, including every removed and renamed key:
+   https://github.com/RasaHQ/rasa-helm-charts/blob/main/charts/studio/MIGRATION.md
+{{- end }}

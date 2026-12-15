@@ -3,7 +3,7 @@
   "description": [
     "Scope is deliberately limited to CI: action pins in .github/workflows and .github/actions, plus the tool versions those actions install (annotated with '# renovate:' comments, which the github-actions manager reads natively as depType 'uses-with').",
     "Under charts/** only two things are tracked: each Chart.yaml appVersion, and the Rasa Pro image Studio pins in charts/studio/values.yaml (rasaPro.image, rendered natively since studio 3.0.0 dropped the rasa subchart). Containment comes from enabledManagers plus each custom manager's fileMatch and anchored regex, not from ignorePaths -- enabling helm-values would expose every image in values.yaml.",
-    "An appVersion PR deliberately fails ct's version-increment gate until a reviewer picks the Chart.yaml version bump: app patch -> chart patch, app minor -> chart minor. That call is left to a human because a new app minor often needs chart changes too, such as new values to expose, and the reviewer has to read the release notes either way.",
+    "An appVersion PR deliberately fails ct's version-increment gate until a reviewer picks the Chart.yaml version bump: app minor -> chart minor. App patch releases are not proposed (see the last package rule). That call is left to a human because a new app minor often needs chart changes too, such as new values to expose, and the reviewer has to read the release notes either way.",
     "Tag formats: Rasa Pro uses 'X.Y.Z-mantle-lite' (the charts default to the lite image), Studio uses plain 'X.Y.Z'. The Rasa Pro regex versioning captures 'mantle-lite' as compatibility, which confines comparisons to that tag family. Both regexes exclude '-latest' and the .devN, aN and rcN variants. If a chart moves to another tag family, change its regex too: Renovate skips a current value the regex does not match. allowedVersions caps at 10.0.0 to exclude the 90.90.90 sentinel tag that exists in the rasa-pro repo, while still letting a real major be proposed as its own PR.",
     "Label is 'dependencies', NOT 'automated'. The lint, lint-helm4 and kube-linter jobs all skip on a PR carrying 'automated', so these PRs used to merge with every check skipped -- including the kube-linter and Kyverno version bumps that Renovate itself raises, whose only validation is the job that was being skipped. 'automated' is reserved for the helm-index PR in chart-release-github-pages.yml, which edits charts/index.yaml and genuinely needs the chart gates bypassed."
   ],
@@ -160,6 +160,17 @@
       "addLabels": [
         "studio"
       ]
+    },
+    {
+      "description": "No PRs for patch releases of the Rasa Pro and Studio images. Each one would need a chart release. Bump the tag by hand when a patch matters, such as a security fix. CI tool patches are not affected.",
+      "matchPackageNames": [
+        "europe-west3-docker.pkg.dev/rasa-releases/rasa-pro/rasa-pro",
+        "europe-west3-docker.pkg.dev/rasa-releases/studio/studio"
+      ],
+      "matchUpdateTypes": [
+        "patch"
+      ],
+      "enabled": false
     }
   ],
   "customManagers": [

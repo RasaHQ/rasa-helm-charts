@@ -521,10 +521,25 @@ def netpol_set(*extra):
     return ("networkPolicy=" + json.dumps(NETPOL),) + extra
 
 
+def matches(selector, labels):
+    """Kubernetes LabelSelector semantics: matchLabels AND every matchExpression (empty selects all)."""
+    if not all(labels.get(k) == v for k, v in (selector.get("matchLabels") or {}).items()):
+        return False
+    for e in selector.get("matchExpressions") or []:
+        key, op, values = e["key"], e["operator"], e.get("values") or []
+        if op == "In" and labels.get(key) not in values:
+            return False
+        if op == "NotIn" and key in labels and labels[key] in values:
+            return False
+        if op == "Exists" and key not in labels:
+            return False
+        if op == "DoesNotExist" and key in labels:
+            return False
+    return True
+
+
 def selects(policy, labels):
-    """podSelector.matchLabels is a subset of labels (empty selector selects all)."""
-    want = policy["spec"]["podSelector"].get("matchLabels") or {}
-    return all(labels.get(k) == v for k, v in want.items())
+    return matches(policy["spec"]["podSelector"], labels)
 
 
 def policy_ports(policy):
@@ -538,7 +553,7 @@ def test_netpol_covers_rasa_pro():
     names = [d["metadata"]["name"] for d in policies]
     for suffix in ("deny-all", "allow-dns-access", "allow-egress", "kubelet-access", "allow-ingress"):
         assert any(n.endswith("-" + suffix) for n in names), f"no {suffix} selecting rasa-pro: {names}"
-    # the studio-wide allow-ingress policy also selects rasa-pro pods (shared labels), so check any
+    # the studio-wide allow-ingress policy excludes rasa-pro by component; its own policy must open 8000
     for suffix in ("kubelet-access", "allow-ingress"):
         assert any(8000 in policy_ports(d) for d in policies if d["metadata"]["name"].endswith("-" + suffix)), \
             f"no {suffix} policy opens port 8000 to rasa-pro"
@@ -578,9 +593,8 @@ def allows(docs, pod, direction, peer, port):
             peers = rule.get(key, [])
             if ports and port not in ports:
                 continue
-            if not peers or any("namespaceSelector" not in p and "podSelector" in p and all(
-                    peer.get(k) == v for k, v in p["podSelector"].get("matchLabels", {}).items())
-                    for p in peers):
+            if not peers or any("namespaceSelector" not in p and "podSelector" in p and matches(
+                    p["podSelector"], peer) for p in peers):
                 return True
     return False
 

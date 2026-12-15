@@ -456,8 +456,9 @@ Pick one of the two options below before going to production:
 | `rasaPro.persistence` — a PersistentVolumeClaim | ✅ | depends on the StorageClass | Single-cluster installs |
 | `RASA_REMOTE_STORAGE` — object storage | ✅ | ✅ | Production, multi-cluster, disaster recovery |
 
-The two are not exclusive. Remote storage alone is enough; a PVC on top only
-saves a re-download.
+The two are not exclusive. Remote storage preserves trained models only. The
+builder keeps agent repositories and Copilot history in `/app/working-data`,
+which only `rasaPro.persistence` preserves (see Option 1).
 
 ### Option 1 — PersistentVolumeClaim
 

@@ -462,6 +462,11 @@ only for eventIngestion.env in colocated mode, which has no override path.
 {{- range (.Values.app.env | default list) -}}
 {{- $names = append $names (toString .name) -}}
 {{- end -}}
+{{- range (.Values.eventIngestion.env | default list) -}}
+{{- if has (toString .name) $names -}}
+{{- fail (printf "%s is declared in both app.env and eventIngestion.env. In colocated mode both lists go to the same container, so declare it in one of them" (toString .name)) -}}
+{{- end -}}
+{{- end -}}
 {{- $colo := deepCopy $app -}}
 {{- if and .Values.rasaPro.enabled (not (has "RASA_PRO_URL" $names)) -}}
 {{- $_ := set $colo "RASA_PRO_URL" "Set it in app.env instead" -}}
@@ -492,6 +497,9 @@ fully successful install with a broken release.
 */}}
 {{- define "studio.requiredValues.validate" -}}
 {{- $db := .Values.config.database -}}
+{{- if hasKey $db "backendDatabaseName" -}}
+{{- fail "config.database.backendDatabaseName was renamed to config.database.databaseName in chart 3.0.0. Move its value (string or Secret reference) there unchanged, so the migration Job and the app keep the same database" -}}
+{{- end -}}
 {{- if and (ne ($db.useAwsIamAuth | toString) "true") (not $db.password) -}}
 {{- fail "config.database.password is required unless config.database.useAwsIamAuth is \"true\" — set config.database.password.secretName and .secretKey, or enable IAM auth" -}}
 {{- end -}}

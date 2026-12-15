@@ -314,7 +314,7 @@ app:
   # Ref: https://kubernetes.io/docs/concepts/services-networking/service/
   service:
     # -- Type of Kubernetes service.
-    # Valid values: ClusterIP, NodePort, LoadBalancer, ExternalName
+    # Valid values: ClusterIP, NodePort, LoadBalancer
     # Ref: https://kubernetes.io/docs/concepts/services-networking/service/#publishing-services-service-types
     type: ClusterIP
     # -- Port number for the service.
@@ -816,7 +816,7 @@ dnsConfig: {}
 
 # -- Annotations to add to all Studio resources.
 # These annotations are applied globally to all resources (Deployments, Services, Ingresses, Jobs, HPAs, ConfigMaps, ServiceAccounts).
-# Component-specific annotations can override these values if keys conflict.
+# On key conflicts these win over app.annotations and eventIngestion.annotations.
 # Example:
 #   key: "value"
 # Ref: https://kubernetes.io/docs/concepts/overview/working-with-objects/annotations/

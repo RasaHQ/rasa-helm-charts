@@ -2,7 +2,7 @@
 
 A Rasa Studio Helm chart for Kubernetes
 
-![Version: 3.0.0-rc.91](https://img.shields.io/badge/Version-3.0.0--rc.91-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square)
+![Version: 3.0.0-rc.92](https://img.shields.io/badge/Version-3.0.0--rc.92-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square)
 
 ## Architecture
 
@@ -72,7 +72,7 @@ You can install the chart from either the OCI registry or the GitHub Helm reposi
 To install the chart with the release name `my-release`:
 
 ```console
-$ helm install my-release oci://europe-west3-docker.pkg.dev/rasa-releases/helm-charts/studio --version 3.0.0-rc.91
+$ helm install my-release oci://europe-west3-docker.pkg.dev/rasa-releases/helm-charts/studio --version 3.0.0-rc.92
 ```
 
 ### Option 2: Install from GitHub Helm Repository
@@ -87,7 +87,7 @@ $ helm repo update
 Then install the chart:
 
 ```console
-$ helm install my-release rasa/studio --version 3.0.0-rc.91
+$ helm install my-release rasa/studio --version 3.0.0-rc.92
 ```
 
 ## Quick Start
@@ -139,13 +139,13 @@ You can pull the chart from either source:
 ### From OCI Registry:
 
 ```console
-$ helm pull oci://europe-west3-docker.pkg.dev/rasa-releases/helm-charts/studio --version 3.0.0-rc.91
+$ helm pull oci://europe-west3-docker.pkg.dev/rasa-releases/helm-charts/studio --version 3.0.0-rc.92
 ```
 
 ### From GitHub Helm Repository:
 
 ```console
-$ helm pull rasa/studio --version 3.0.0-rc.91
+$ helm pull rasa/studio --version 3.0.0-rc.92
 ```
 
 ## General Configuration
@@ -455,8 +455,9 @@ Pick one of the two options below before going to production:
 | `rasaPro.persistence` — a PersistentVolumeClaim | ✅ | depends on the StorageClass | Single-cluster installs |
 | `RASA_REMOTE_STORAGE` — object storage | ✅ | ✅ | Production, multi-cluster, disaster recovery |
 
-The two are not exclusive. Remote storage alone is enough; a PVC on top only
-saves a re-download.
+The two are not exclusive. Remote storage preserves trained models only. The
+builder keeps agent repositories and Copilot history in `/app/working-data`,
+which only `rasaPro.persistence` preserves (see Option 1).
 
 ### Option 1 — PersistentVolumeClaim
 
@@ -1092,7 +1093,7 @@ deletes the 2.x Rasa Pro volume.
 | app.service | object | How the app service is exposed within the cluster. Ref: https://kubernetes.io/docs/concepts/services-networking/service/ | `{"port":80,"targetPort":4000,"type":"ClusterIP"}` |
 | app.service.port | int | Port number for the service. | `80` |
 | app.service.targetPort | int | Target port in the container. This should match the port your application listens on. | `4000` |
-| app.service.type | string | Type of Kubernetes service. Valid values: ClusterIP, NodePort, LoadBalancer, ExternalName Ref: https://kubernetes.io/docs/concepts/services-networking/service/#publishing-services-service-types | `"ClusterIP"` |
+| app.service.type | string | Type of Kubernetes service. Valid values: ClusterIP, NodePort, LoadBalancer Ref: https://kubernetes.io/docs/concepts/services-networking/service/#publishing-services-service-types | `"ClusterIP"` |
 | app.serviceAccount | object | Kubernetes service account used by the app pod. Ref: https://kubernetes.io/docs/tasks/configure-pod-container/configure-service-account/ | `{"annotations":{},"create":false,"name":""}` |
 | app.serviceAccount.annotations | object | Annotations to add to the service account. Useful for cloud provider specific configurations. | `{}` |
 | app.serviceAccount.create | bool | Whether to create a new service account. | `false` |
@@ -1117,7 +1118,7 @@ deletes the 2.x Rasa Pro volume.
 | config.database.username | string | The database username for Studio to connect with. This user should have appropriate permissions on the database. Can be specified as a plain string value or as a secret reference. Plain value example: username: "studio" Secret reference example: username:   secretName: "my-secret"   secretKey: "DB_USERNAME" | `""` |
 | config.nodeSelector | object | Common pod scheduling configuration for all deployments. These settings can be overridden by component-specific configurations. Not possible to combine with component-specific configurations for each scheduling option. | `{}` |
 | config.tolerations | list | Pod tolerations for all deployments. These settings can be overridden by component-specific configurations. | `[]` |
-| deploymentAnnotations | object | Annotations to add to all Studio resources. These annotations are applied globally to all resources (Deployments, Services, Ingresses, Jobs, HPAs, ConfigMaps, ServiceAccounts). Component-specific annotations can override these values if keys conflict. Example:   key: "value" Ref: https://kubernetes.io/docs/concepts/overview/working-with-objects/annotations/ | `{}` |
+| deploymentAnnotations | object | Annotations to add to all Studio resources. These annotations are applied globally to all resources (Deployments, Services, Ingresses, Jobs, HPAs, ConfigMaps, ServiceAccounts). On key conflicts these win over app.annotations and eventIngestion.annotations. Example:   key: "value" Ref: https://kubernetes.io/docs/concepts/overview/working-with-objects/annotations/ | `{}` |
 | deploymentLabels | object | Labels to add to all Studio deployment. | `{}` |
 | dnsConfig | object | Pod's DNS config # ref: https://kubernetes.io/docs/concepts/services-networking/dns-pod-service/#pod-dns-config | `{}` |
 | dnsPolicy | string | Pod's DNS policy # ref: https://kubernetes.io/docs/concepts/services-networking/dns-pod-service/#pod-s-dns-policy | `""` |

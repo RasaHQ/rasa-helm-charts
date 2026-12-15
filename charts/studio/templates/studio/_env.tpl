@@ -177,12 +177,17 @@ Context is the root.
 
 {{/*
 "true" when the app container gets a non-empty Rasa Pro URL, by Studio's own
-rule: RASA_PRO_URL, else the bundled Rasa Pro.
+rule: RASA_PRO_URL, else the bundled Rasa Pro. In colocated mode the container
+also gets eventIngestion.env (names cannot repeat across the two lists).
 Context is the root.
 */}}
 {{- define "studio.app.rasaProEnabled" -}}
 {{- $set := dict -}}
-{{- range (.Values.app.env | default list) -}}
+{{- $env := .Values.app.env | default list -}}
+{{- if eq (include "studio.eventIngestion.mode" .) "colocated" -}}
+{{- $env = concat $env (.Values.eventIngestion.env | default list) -}}
+{{- end -}}
+{{- range $env -}}
 {{- $_ := set $set .name (not (empty (or .value .valueFrom))) -}}
 {{- end -}}
 {{- $enabled := .Values.rasaPro.enabled -}}

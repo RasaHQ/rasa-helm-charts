@@ -116,6 +116,16 @@ grep -n 'rasa-pro-data-pvc' rendered.yaml
 If you have the claim from step 2, the `grep` must find it. If it doesn't, stop
 and fix `rasaPro.persistence`.
 
+With the claim kept, stop the 2.x Rasa Pro pod before the upgrade. Helm removes
+the old `rasapro` Deployment and creates the new one in the same step, so the
+old pod can still be writing when the new one mounts the claim, and
+`ReadWriteOnce` allows that on one node:
+
+```console
+kubectl scale deployment rasapro --replicas=0 -n my-namespace
+kubectl get pods -n my-namespace | grep rasapro   # repeat until it prints nothing
+```
+
 The old `backend` and `web-client` Ingresses route `/api` and `/` on the same
 host as the new `app` Ingress, and the ingress-nginx admission webhook rejects
 the upgrade while they exist. They have no component label, so delete them by
@@ -152,8 +162,9 @@ shows only as `Pulling`.
 ## Update your values
 
 Old keys are **ignored, not rejected**, so anything left under them is silently
-dropped. The exceptions are `eventIngestion.enabled` and the top-level `rasa`
-key, which fail the render.
+dropped. The exceptions are `eventIngestion.enabled`,
+`config.database.backendDatabaseName` and the top-level `rasa` key, which fail
+the render.
 
 ### Renamed and removed keys
 
@@ -161,6 +172,7 @@ key, which fail the render.
 |---|---|
 | `backend.*` | `app.*` |
 | `webClient.environmentVariables`, `app.webClient.environmentVariables` | `app.webClient.config` |
+| `VOICE_INSPECTOR_ENABLED`, `SILENCE_TIMEOUT_ENABLED`, `EDIT_SYSTEM_RESPONSES_ENABLED` (web client flags) | removed. Studio 2 does not read them; under `app.webClient.config` they are ignored |
 | `backend.environmentVariables`, `app.environmentVariables` | `app.env` |
 | `backend.migration.environmentVariables`, `app.migration.environmentVariables` | `app.migration.env` |
 | `eventIngestion.environmentVariables` | `eventIngestion.env` |
@@ -174,6 +186,7 @@ key, which fail the render.
 | `eventIngestion.kafkaClientId` | removed. Set `KAFKA_CLIENT_ID` in `eventIngestion.env` (app default `kafka-python-rasa`, same as the old chart default) |
 | `app.ingress.additionalAnnotations` | `app.ingress.extraAnnotations` |
 | `rasa.*` | `rasaPro.*`. **Fails the render**. See [Rasa Pro keys](#rasa-pro-keys) |
+| `config.database.backendDatabaseName` | `config.database.databaseName`. **Fails the render**. Move the value unchanged, string or Secret reference: the new default `studio` would otherwise point the migration Job and the app at a different database |
 | `keycloak`, `config.keycloak`, `config.database.keycloakDatabaseName` | removed |
 | `config.database.preferSSL`, `config.database.rejectUnauthorized` | removed. Studio 2 did not read the `DB_SSL` and `DB_REJECT_UNAUTHORIZED` variables they set. Set `sslmode` in `config.database.queryParams` |
 

@@ -375,7 +375,7 @@ topologySpreadConstraints: []
 
 # Network policy settings
 networkPolicy:
-  # -- Create NetworkPolicy resources. Only explicitly allowed traffic is permitted.
+  # -- Create NetworkPolicy resources. On its own this restricts egress only (DNS, plus egressPorts). Incoming traffic stays open until denyAll, nodeCIDR or allowIngressFrom is set, since only those create a policy that selects the pods for ingress.
   enabled: false
   # -- Default-deny all ingress and egress before more specific rules apply.
   denyAll: false

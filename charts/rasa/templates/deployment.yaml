@@ -106,10 +106,10 @@ spec:
           {{- if .Values.livenessProbe.enabled }}
           livenessProbe:
             {{- $probe := omit .Values.livenessProbe "enabled" | deepCopy }}
-            {{- if and $probe.httpGet (not $probe.httpGet.port) }}
+            {{- if and (kindIs "map" $probe.httpGet) (not $probe.httpGet.port) }}
             {{- $_ := set $probe.httpGet "port" $.Values.rasa.port }}
             {{- end }}
-            {{- if and $probe.tcpSocket (not $probe.tcpSocket.port) }}
+            {{- if and (kindIs "map" $probe.tcpSocket) (not $probe.tcpSocket.port) }}
             {{- $_ := set $probe.tcpSocket "port" $.Values.rasa.port }}
             {{- end }}
             {{- toYaml $probe | nindent 12 }}
@@ -117,10 +117,10 @@ spec:
           {{- if .Values.readinessProbe.enabled }}
           readinessProbe:
             {{- $probe := omit .Values.readinessProbe "enabled" | deepCopy }}
-            {{- if and $probe.httpGet (not $probe.httpGet.port) }}
+            {{- if and (kindIs "map" $probe.httpGet) (not $probe.httpGet.port) }}
             {{- $_ := set $probe.httpGet "port" $.Values.rasa.port }}
             {{- end }}
-            {{- if and $probe.tcpSocket (not $probe.tcpSocket.port) }}
+            {{- if and (kindIs "map" $probe.tcpSocket) (not $probe.tcpSocket.port) }}
             {{- $_ := set $probe.tcpSocket "port" $.Values.rasa.port }}
             {{- end }}
             {{- toYaml $probe | nindent 12 }}

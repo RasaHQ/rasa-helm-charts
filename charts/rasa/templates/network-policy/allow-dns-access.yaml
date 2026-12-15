@@ -24,5 +24,5 @@ spec:
     */}}
     - namespaceSelector:
         matchLabels:
-          kubernetes.io/metadata.name: {{ .Values.networkPolicy.dnsNamespace }}
+          kubernetes.io/metadata.name: {{ .Values.networkPolicy.dnsNamespace | quote }}
 {{- end }}

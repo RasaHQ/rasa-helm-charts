@@ -206,6 +206,7 @@ Charts must lint under **both Helm 3 and Helm 4** (CI: Helm 3.22.0 via `ct lint`
 The CI pipeline automatically runs:
 
 - **Chart linting (Helm 3)**: `ct lint --config ct.yaml` on changed charts (`check-version-increment: true`)
+- **Image check** (part of the `lint` job, PRs into `main` that change a chart): fails if a default Rasa image is not published. Once the image is out, re-run the job
 - **Chart linting (Helm 4)**: `helm lint --strict` on studio, rasa, and op-kits
 - **Render**: every case in `.github/scripts/render-all.sh`, on Helm 3 and Helm 4, with a minimum object count per case. If a chart change removes objects, lower its floor in the same PR
 - **kube-linter** and **pod-security** (Kyverno, restricted Pod Security Standard): scan the rendered manifests

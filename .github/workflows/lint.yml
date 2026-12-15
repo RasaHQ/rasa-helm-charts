@@ -80,6 +80,14 @@ jobs:
         done
         exit "${failed}"
 
+    # In this job because `lint` is the only check main requires. Only for PRs
+    # into main: a release/* branch may pin an image that is not published yet.
+    - name: Check that the default images are published
+      if: steps.list-changed.outputs.changed == 'true' && github.base_ref == 'main'
+      run: |
+        .github/scripts/render-all.sh "${RUNNER_TEMP}/rendered"
+        .github/scripts/check-images-exist.sh "${RUNNER_TEMP}/rendered"
+
     # - name: Create kind cluster
     #   if: steps.list-changed.outputs.changed == 'true'
     #   uses: helm/kind-action@06c1ae10762d3b9c1644e7fe69596ae519e015a2 # v1.15.0

@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Helm charts for deploying Rasa products on Kubernetes (chart versions live in each `Chart.yaml`, not here — they drift):
 - **`charts/studio/`** - Rasa Studio (chart 3.x): unified `app` Deployment (API + web client in one `studio` image, Better Auth at `/api/auth/*`), event ingestion via `eventIngestion.mode` (`colocated` | `separate` | `disabled`), and Rasa Pro (the combined builder service) rendered natively as `rasaPro` (`rasaPro.enabled`, default on). The old `rasa` subchart is gone; any top-level `rasa:` key fails the render.
-- **`charts/rasa/`** - Rasa Pro: main Rasa Pro server, action-server, duckling, rasa-pro-services
+- **`charts/rasa/`** - Rasa Pro: the Rasa Pro server. Deploys exactly one workload; action servers are bring-your-own.
 - **`charts/op-kits/`** - Operator Kits: thin CRD-wrapper chart that creates custom resources for PostgreSQL (CloudNativePG), Kafka (Strimzi), and Valkey. The operators themselves must be **pre-installed** in the cluster — this chart only emits CRs (`postgresql.cnpg.io/v1`, `kafka.strimzi.io/v1`, `hyperspike.io/v1`), gated by `<component>.enabled` flags.
 
 ## Commands
@@ -91,7 +91,7 @@ Most components use `<component>.enabled` flags. Studio specifics:
 Charts must lint and render cleanly under **both Helm 3 and Helm 4**. CI enforces this: `lint.yml` runs a `lint` job (Helm 3.22.0 via `ct lint`) and a parallel `lint-helm4` job (Helm 4.3.0 via `helm lint --strict`) on every PR. When writing or editing templates:
 
 - **Never mutate `.Values`.** Helm 4 makes `.Values` read-only at render time, so `{{- $_ := set .Values.foo ... }}` breaks. Build a local dict (`merge`/`deepCopy`) instead.
-- **Don't branch on `.Capabilities.KubeVersion` for API versions.** The floor is declared once as `kubeVersion` in `charts/studio/Chart.yaml` (`">=1.31.0-0"`); `rasa` and `op-kits` declare none. Helm enforces it, so templates never test it. ingress hardcodes `networking.k8s.io/v1` with `pathType` and the `service:`/`port:` backend form, and the old `extensions/v1beta1` / `networking.k8s.io/v1beta1` fallbacks were removed. Raise `kubeVersion` if a template ever adopts a newer API.
+- **Don't branch on `.Capabilities.KubeVersion` for API versions.** The floor is declared as `kubeVersion: ">=1.31.0-0"` in `charts/rasa/Chart.yaml` and `charts/studio/Chart.yaml` (`op-kits` declares none) and enforced by Helm, so templates never test it. In `rasa`, 1.31 is set by the PodDisruptionBudget's `unhealthyPodEvictionPolicy` (GA in 1.31); ingress hardcodes `networking.k8s.io/v1` with `pathType` and the `service:`/`port:` backend form, and the old `extensions/v1beta1` / `networking.k8s.io/v1beta1` fallbacks were removed. Raise `kubeVersion` if a template ever adopts a newer API.
 - **Prefer `deepCopy` over `toYaml | fromYaml`** for deep-copying a values map before `merge`.
 - **`helm registry login` takes a domain only in Helm 4** (no `https://` prefix). The OCI release action (`.github/actions/release-helm-charts-oci`) still passes a full URL and is pinned to Helm 3.22.0 — it must be updated before that action moves to Helm 4.
 

@@ -18,9 +18,6 @@ jobs:
     outputs:
       chart_version: ${{ steps.read.outputs.chart_version }}
       rasa_pro_tag: ${{ steps.read.outputs.rasa_pro_tag }}
-      rasa_pro_services_tag: ${{ steps.read.outputs.rasa_pro_services_tag }}
-      duckling_tag: ${{ steps.read.outputs.duckling_tag }}
-      rasa_sdk_tag: ${{ steps.read.outputs.rasa_sdk_tag }}
 
     steps:
       - name: Check out repository
@@ -32,10 +29,7 @@ jobs:
         with:
           cmd: |
             echo "chart_version=$(yq '.version' charts/rasa/Chart.yaml)" >> "$GITHUB_OUTPUT"
-            echo "rasa_pro_tag=$(yq '.rasa.image.tag' charts/rasa/values.yaml)" >> "$GITHUB_OUTPUT"
-            echo "rasa_pro_services_tag=$(yq '.rasaProServices.image.tag' charts/rasa/values.yaml)" >> "$GITHUB_OUTPUT"
-            echo "duckling_tag=$(yq '.duckling.image.tag' charts/rasa/values.yaml)" >> "$GITHUB_OUTPUT"
-            echo "rasa_sdk_tag=$(yq '.actionServer.image.tag' charts/rasa/values.yaml)" >> "$GITHUB_OUTPUT"
+            echo "rasa_pro_tag=$(yq '(.image.tag | select(. != "")) // load("charts/rasa/Chart.yaml").appVersion' charts/rasa/values.yaml)" >> "$GITHUB_OUTPUT"
 
   publish-chart:
     name: Publish Helm Chart to Marketplace ECR
@@ -67,21 +61,13 @@ jobs:
       - name: Overwrite README with marketplace README
         run: mv charts/rasa/README.marketplace.md charts/rasa/README.md
 
-      - name: Update image tags in values
+      - name: Update image tag in values
         env:
           RASA_PRO_TAG: ${{ needs.read-chart.outputs.rasa_pro_tag }}
-          RASA_PRO_SERVICES_TAG: ${{ needs.read-chart.outputs.rasa_pro_services_tag }}
-          DUCKLING_TAG: ${{ needs.read-chart.outputs.duckling_tag }}
-          RASA_SDK_TAG: ${{ needs.read-chart.outputs.rasa_sdk_tag }}
         uses: mikefarah/yq@1b9b4ac5187171d2e5e3129be0cfa827c7f9d53d # v4.53.3
         with:
           cmd: |
-            yq -i '
-              .rasa.image.tag = strenv(RASA_PRO_TAG) |
-              .rasaProServices.image.tag = strenv(RASA_PRO_SERVICES_TAG) |
-              .duckling.image.tag = strenv(DUCKLING_TAG) |
-              .actionServer.image.tag = strenv(RASA_SDK_TAG)
-            ' charts/rasa/values.yaml
+            yq -i '.image.tag = strenv(RASA_PRO_TAG)' charts/rasa/values.yaml
 
       - name: Update chart name
         uses: mikefarah/yq@1b9b4ac5187171d2e5e3129be0cfa827c7f9d53d # v4.53.3
@@ -114,18 +100,6 @@ jobs:
             source: europe-west3-docker.pkg.dev/rasa-releases/rasa-pro/rasa-pro
             target: 709825985650.dkr.ecr.us-east-1.amazonaws.com/rasa/rasa-pro-marketplace
             tag: ${{ needs.read-chart.outputs.rasa_pro_tag }}
-          - name: rasa-pro-services
-            source: europe-west3-docker.pkg.dev/rasa-releases/rasa-pro/rasa-pro-services
-            target: 709825985650.dkr.ecr.us-east-1.amazonaws.com/rasa/rasa-pro-services-marketplace
-            tag: ${{ needs.read-chart.outputs.rasa_pro_services_tag }}
-          - name: duckling
-            source: rasa/duckling
-            target: 709825985650.dkr.ecr.us-east-1.amazonaws.com/rasa/duckling-marketplace
-            tag: ${{ needs.read-chart.outputs.duckling_tag }}
-          - name: rasa-sdk
-            source: rasa/rasa-sdk
-            target: 709825985650.dkr.ecr.us-east-1.amazonaws.com/rasa/rasa-sdk-marketplace
-            tag: ${{ needs.read-chart.outputs.rasa_sdk_tag }}
 
     steps:
       - name: Configure AWS credentials via OIDC
@@ -177,9 +151,6 @@ jobs:
       ECR_REGISTRY: 709825985650.dkr.ecr.us-east-1.amazonaws.com
       CHART_VERSION: ${{ needs.read-chart.outputs.chart_version }}
       RASA_PRO_TAG: ${{ needs.read-chart.outputs.rasa_pro_tag }}
-      RASA_PRO_SERVICES_TAG: ${{ needs.read-chart.outputs.rasa_pro_services_tag }}
-      DUCKLING_TAG: ${{ needs.read-chart.outputs.duckling_tag }}
-      RASA_SDK_TAG: ${{ needs.read-chart.outputs.rasa_sdk_tag }}
       USAGE_INSTRUCTIONS: "Follow the steps in the 'Pull container images and Helm charts' section below in order to pull the Helm chart, you do not need to pull the container images. Next, follow the steps documented in the README file inside the chart to launch the product."
 
     steps:
@@ -199,9 +170,6 @@ jobs:
             --arg version "${CHART_VERSION}" \
             --arg helm_uri "${HELM_CHART_URI}" \
             --arg img_rasa_pro "${ECR_REGISTRY}/rasa/rasa-pro-marketplace:${RASA_PRO_TAG}" \
-            --arg img_rasa_pro_services "${ECR_REGISTRY}/rasa/rasa-pro-services-marketplace:${RASA_PRO_SERVICES_TAG}" \
-            --arg img_duckling "${ECR_REGISTRY}/rasa/duckling-marketplace:${DUCKLING_TAG}" \
-            --arg img_rasa_sdk "${ECR_REGISTRY}/rasa/rasa-sdk-marketplace:${RASA_SDK_TAG}" \
             --arg usage_instructions "${USAGE_INSTRUCTIONS}" \
             '{
               Version: {
@@ -215,10 +183,7 @@ jobs:
                     HelmDeliveryOptionDetails: {
                       CompatibleServices: ["EKS"],
                       ContainerImages: [
-                        $img_rasa_pro,
-                        $img_rasa_pro_services,
-                        $img_duckling,
-                        $img_rasa_sdk
+                        $img_rasa_pro
                       ],
                       HelmChartUri: $helm_uri,
                       Description: "Rasa Pro Helm chart.",

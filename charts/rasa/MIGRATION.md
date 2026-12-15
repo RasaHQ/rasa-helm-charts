@@ -126,10 +126,15 @@ If you use persistence, the `grep` must find the claim. If it doesn't, stop:
 `helm upgrade` would delete the claim and, with a `Delete` reclaim policy, its
 data. Fix `persistence` in your values file first.
 
-Then delete the Deployment and upgrade with the same values file and version:
+Then delete the Deployment and upgrade with the same values file and version.
+The 2.x name is `<release>-rasa`, except when the release name already contains
+`rasa` (then it is just `<release>`) or you set `fullnameOverride`. Read it from
+the release, and delete the one without a `-rasa-pro-services`, `-duckling` or
+`-action-server` suffix:
 
 ```console
-kubectl delete deployment my-release-rasa -n my-namespace
+helm get manifest my-release -n my-namespace | grep -A3 '^kind: Deployment$' | grep '^  name:'
+kubectl delete deployment my-release-rasa -n my-namespace   # the name printed above
 helm upgrade my-release oci://europe-west3-docker.pkg.dev/rasa-releases/helm-charts/rasa \
   --version 3.0.0 -f values.yaml -n my-namespace
 ```
@@ -138,7 +143,10 @@ Do not add `--cascade=orphan`: the old pods would keep running outside the
 release and never be cleaned up. If you cannot afford the downtime, install 3.0.0
 as a second release and move traffic over yourself. With persistence, put it in
 another namespace: the claim name depends only on the namespace, so two releases
-in one namespace would share it.
+in one namespace would share it. With `persistence.hostPath.enabled`, also give
+the second release its own `persistence.hostPath.path` before it starts: both
+releases default to `/mnt/data`, and two pods on one node would write the same
+directory.
 
 ## Update your values
 
@@ -167,7 +175,7 @@ without any error, so check your values file against this table.
 |---|---|
 | `rasa.settings.*` | `rasa.*`, except the five rows below |
 | `rasa.settings.mountModelsVolume` | top level: `mountModelsVolume` |
-| `rasa.settings.credentials`, `rasa.settings.credentialsRaw` | `rasa.integrations`, `rasa.integrationsRaw` |
+| `rasa.settings.credentials`, `rasa.settings.credentialsRaw` | `rasa.integrations.channels`, and the `channels:` block of the file you pass as `rasa.integrationsRaw`. The shape changes, so convert rather than copy: 2.x `credentials: {rest: {}}` becomes `integrations: {channels: {rest: {enabled: true}}}` (see the README example) |
 | `rasa.settings.endpoints`, `rasa.settings.endpointsRaw` | `rasa.integrations`, `rasa.integrationsRaw` (see [step 1](#1-move-your-endpointsyml-settings-into-rasaintegrations)) |
 | `rasa.settings.useDefaultArgs: false` | `args: []` |
 | `rasa.settings.scheme`, `rasa.settings.ducklingHttpUrl` | removed |
@@ -177,6 +185,7 @@ without any error, so check your values file against this table.
 | `rasa.nodeSelector`, `rasa.tolerations`, `rasa.affinity`, `rasa.topologySpreadConstraints` | top level |
 | `rasa.podAnnotations`, `rasa.podSecurityContext`, `rasa.containerSecurityContext`, `rasa.serviceAccount`, `rasa.automountServiceAccountToken`, `rasa.terminationGracePeriodSeconds` | top level |
 | `rasa.command`, `rasa.args`, `rasa.envFrom`, `rasa.initContainers` | top level |
+| `rasa.args: []` (the 2.x default) | leave `args` unset. In 2.x an empty list meant "generate the arguments"; in 3.0.0 `args: []` means no arguments at all. Keep `args: []` only if you set `rasa.settings.useDefaultArgs: false` (row above) |
 | `rasa.overrideEnv` | removed. Add variables with `extraEnv`; the licence and API credentials come from `rasa.license`, `rasa.authToken` and `rasa.jwtSecret`. A non-empty `overrideEnv` fails the render |
 | `rasa.additionalArgs`, `rasa.additionalEnv`, `rasa.additionalContainers` | top level: `extraArgs`, `extraEnv`, `extraContainers` |
 | `rasa.volumes`, `rasa.volumeMounts` | top level: `extraVolumes`, `extraVolumeMounts` |

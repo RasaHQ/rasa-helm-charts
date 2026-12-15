@@ -41,8 +41,12 @@ whole 3.0.0 block there buried the access instructions above it.
 2. Upgrading from 2.x? Three changes need action OUTSIDE your values file:
 
    a) The Deployment selector changed, and Kubernetes will not let you edit it.
-      `helm upgrade` FAILS on an existing release. Delete first, accept downtime:
-        kubectl delete deployment <release>-rasa -n <namespace>
+      `helm upgrade` FAILS on an existing release. Delete first, accept downtime.
+      Read the 2.x name from the release (<release>-rasa, or <release> when the
+      release name contains "rasa", or your fullnameOverride); delete the one
+      without a -rasa-pro-services, -duckling or -action-server suffix:
+        helm get manifest <release> -n <namespace> | grep -A3 '^kind: Deployment$' | grep '^  name:'
+        kubectl delete deployment <name> -n <namespace>
         helm upgrade <release> ...
       Do NOT use --cascade=orphan: the orphaned pods can never be adopted and
       survive `helm uninstall`.
@@ -96,6 +100,8 @@ is the AWS Marketplace mirror of the same image (values.marketplace.yaml).
    The image USER must be a NUMERIC non-root uid (the stock image is 1001), or
    the pod fails with CreateContainerConfigError. Check it:
      docker image inspect --format '{{ "{{.Config.User}}" }}' {{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}
-   Opt out with --set containerSecurityContext.runAsNonRoot=false (the pod
-   then fails the restricted Pod Security Standard).
+   If it is not, set a non-zero --set containerSecurityContext.runAsUser=<uid>:
+   that keeps runAsNonRoot and the restricted Pod Security Standard. Or opt out
+   with --set containerSecurityContext.runAsNonRoot=false (the pod then fails
+   the restricted Pod Security Standard).
 {{- end }}

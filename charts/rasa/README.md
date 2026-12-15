@@ -876,7 +876,7 @@ The following table lists all configurable parameters for this chart and their d
 | networkPolicy.denyAll | bool | Default-deny all ingress and egress before more specific rules apply. | `false` |
 | networkPolicy.dnsNamespace | string | Namespace running cluster DNS, matched on kubernetes.io/metadata.name. | `"kube-system"` |
 | networkPolicy.egressPorts | list | Destination ports the server may reach. Defaults cover HTTP and HTTPS only — add your tracker store, broker and model storage ports. | `[{"port":443,"protocol":"TCP"},{"port":80,"protocol":"TCP"}]` |
-| networkPolicy.enabled | bool | Create NetworkPolicy resources. Only explicitly allowed traffic is permitted. | `false` |
+| networkPolicy.enabled | bool | Create NetworkPolicy resources. On its own this restricts egress only (DNS, plus egressPorts). Incoming traffic stays open until denyAll, nodeCIDR or allowIngressFrom is set, since only those create a policy that selects the pods for ingress. | `false` |
 | networkPolicy.nodeCIDR | list | Node IP ranges, needed for kubelet probes. Once set, the pods accept traffic only from these ranges (on rasa.port) and from allowIngressFrom, even with denyAll false, and may send traffic to these ranges on any port. | `[]` |
 | nodeSelector | object | Node selector. | `{}` |
 | persistence | object | PersistentVolumeClaim for model data at /app/working-data. | `{"create":false,"hostPath":{"enabled":false},"storageCapacity":"1Gi","storageClassName":null,"storageRequests":"1Gi"}` |

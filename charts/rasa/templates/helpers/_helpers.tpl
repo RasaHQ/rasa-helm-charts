@@ -311,12 +311,13 @@ protection and would otherwise believe they had it.
 Refuse a non-empty overrideEnv, removed in 3.0.0.
 
 It replaced the whole generated environment, licence and API credentials
-included. Old keys are otherwise ignored, but ignoring this one would drop a
+included. 2.x read it as rasa.overrideEnv; both that and the top-level key are
+checked. Old keys are otherwise ignored, but ignoring this one would drop a
 user's entire custom environment without a word. An empty list renders, so a
 values file that pins it to [] keeps working.
 */}}
 {{- define "rasa.validateRemovedKeys" -}}
-{{- if .Values.overrideEnv -}}
+{{- if or .Values.overrideEnv (dig "overrideEnv" list (.Values.rasa | default dict)) -}}
 {{- fail "overrideEnv was removed in 3.0.0. Add variables with extraEnv. The licence and API credentials come from rasa.license, rasa.authToken and rasa.jwtSecret." -}}
 {{- end -}}
 {{- end -}}

@@ -6,16 +6,16 @@ A guide for AI coding agents working on Rasa Helm Charts.
 
 This repository contains Helm charts for deploying Rasa products on Kubernetes:
 - **Rasa Studio** (`charts/studio/`) — chart 3.x: unified `app` Deployment (API + web client, Better Auth), event ingestion via `eventIngestion.mode` (`colocated` | `separate` | `disabled`), Rasa Pro run natively (`rasaPro.enabled`)
-- **Rasa Pro** (`charts/rasa/`) — Rasa Pro server, action-server, duckling, rasa-pro-services
+- **Rasa Pro** (`charts/rasa/`) — the Rasa Pro server only; action servers are bring-your-own
 - **Operator Kits** (`charts/op-kits/`) — CR wrappers for PostgreSQL (CloudNativePG), Kafka (Strimzi), and Valkey; operators must be pre-installed
 
 For user-facing documentation, see [README.md](README.md). For contribution guidelines, see [CONTRIBUTING.md](CONTRIBUTING.md). For denser agent architecture notes (Helm 4, CI, Studio helpers), see [CLAUDE.md](CLAUDE.md).
 
 ## Prerequisites
 
-- Kubernetes 1.30+
-- Helm 3.2.0+ (Studio chart documents Helm 3.8.0+)
-- Python 3.11.2 (for pre-commit hooks)
+- Kubernetes 1.31+ (op-kits: 1.23+)
+- Helm 3.10+ or Helm 4 (CI uses 3.22.0 and 4.3.0)
+- Python 3 (for pre-commit hooks)
 - [pre-commit](https://pre-commit.com/) tool
 - [helm-docs](https://github.com/norwoodj/helm-docs) tool
 
@@ -38,20 +38,6 @@ pre-commit install
 ```
 
 This will run hooks automatically on `git commit`.
-
-### Build chart dependencies
-
-```bash
-# Build dependencies for a specific chart
-helm dependency build ./charts/studio
-helm dependency build ./charts/rasa
-helm dependency build ./charts/op-kits
-
-# Or build all charts
-for chart in studio rasa op-kits; do
-  helm dependency build ./charts/$chart
-done
-```
 
 ## Build and Test Commands
 
@@ -81,12 +67,12 @@ ct list-changed --config ct.yaml
 ### Generate Helm templates
 
 ```bash
-# Pass --kube-version so output matches CI (Snyk uses 1.37.0)
+# --kube-version only checks the kubeVersion floor in Chart.yaml; it does not change the output
 helm template ./charts/<CHART> --output-dir ./output --kube-version 1.37.0
 # studio only: add -f charts/studio/ci/lint-values.yaml
 ```
 
-Useful for debugging and security scanning.
+Useful for debugging.
 
 ### Run pre-commit on all files
 
@@ -131,7 +117,7 @@ The `# --` prefix is used by helm-docs to generate README.md documentation.
 
 ### Values Schema (`values.schema.json`)
 
-`charts/studio/` and `charts/rasa/` ship `values.schema.json` (op-kits has none). Update the schema when adding values. Schemas use draft-07 with `#/definitions/...` refs (not `$defs`). Defaults must satisfy the schema — `helm lint --strict` validates them.
+`charts/studio/` and `charts/rasa/` ship `values.schema.json` (op-kits has none). Update the schema when adding values. Schemas use draft-07 with `#/definitions/...` refs (not `$defs`). Defaults must satisfy the schema — `helm lint --strict` validates them. The one exception is studio's required `config.database.host`, supplied by `charts/studio/ci/lint-values.yaml`.
 
 ### Chart Version Management
 
@@ -165,10 +151,11 @@ charts/<CHART>/
 └── secrets.yaml        # Secrets template (some charts)
 ```
 
-Studio nests workloads under `templates/studio/{app,event-ingestion}/` plus `templates/studio/_env.tpl`. Chart 3.0 notes:
+Studio nests workloads under `templates/studio/{app,event-ingestion,rasa-pro}/` plus `templates/studio/_env.tpl`. Chart 3.0 notes:
 - `backend` → `app`; no separate web-client Deployment (`app.webClient` ConfigMap mount only)
 - `eventIngestion.enabled` removed — use `eventIngestion.mode`
 - Auth: Better Auth on the app
+- Rasa Pro is rendered by the chart (`rasaPro`), not a subchart; a top-level `rasa:` key fails the render
 
 ### Chart Dependencies
 
@@ -219,8 +206,11 @@ Charts must lint under **both Helm 3 and Helm 4** (CI: Helm 3.22.0 via `ct lint`
 The CI pipeline automatically runs:
 
 - **Chart linting (Helm 3)**: `ct lint --config ct.yaml` on changed charts (`check-version-increment: true`)
+- **Image check** (part of the `lint` job, PRs into `main` that change a chart): fails if a default Rasa image is not published. Once the image is out, re-run the job
 - **Chart linting (Helm 4)**: `helm lint --strict` on studio, rasa, and op-kits
-- **Snyk IAC scanning**: renders templates with `--kube-version 1.37.0`, then scans
+- **Render**: every case in `.github/scripts/render-all.sh`, on Helm 3 and Helm 4, with a minimum object count per case. If a chart change removes objects, lower its floor in the same PR
+- **kube-linter** and **pod-security** (Kyverno, restricted Pod Security Standard): scan the rendered manifests
+- **Version bump** (`chart-version-bump.yaml`): every push to `release/*` that changes a chart needs a new version
 - **RC gate** (`check-rc.yaml`): blocks `-rc` chart versions from merging to `main`
 
 ## Version Management
@@ -244,7 +234,7 @@ On `release/` branches, increment once and append `-rc.X`:
 - Each subsequent push: bump the rc counter (`-rc.1`, `-rc.2`, …)
 - Before merging to `main`: drop the `-rc.X` suffix (final `2.0.3`)
 
-CI blocks `-rc` suffixes on `main`.
+CI blocks `-rc` suffixes on `main`. Release branches publish only `-rc` versions, and a published version cannot be replaced with different content.
 
 ## Contribution Workflow
 
@@ -293,9 +283,8 @@ Commit messages follow [Conventional Commits](https://www.conventionalcommits.or
 
 ### Security Scanning
 
-- Security scanning is performed via Snyk IAC in CI
-- Templates are generated and scanned automatically
-- Fix any high-severity issues before merging
+- CI renders every chart, then scans the manifests with kube-linter (`.kube-linter.yaml`) and Kyverno (`.github/policies/restricted-pss.yaml`)
+- Fix all findings before merging
 
 ### Chart Testing
 

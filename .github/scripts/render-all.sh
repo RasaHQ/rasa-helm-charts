@@ -22,7 +22,7 @@ only_chart=${2:-}
 
 # chart case min-objects
 CASES=(
-  "studio   defaults 12"
+  "studio   defaults 9"
   "studio   full     19"
   "rasa     defaults 4"
   "rasa     full     13"

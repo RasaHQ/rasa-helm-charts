@@ -1,6 +1,7 @@
 # Rasa Helm Chart Library for Kubernetes
 
 [![Contributor Covenant](https://img.shields.io/badge/Contributor%20Covenant-2.1-4baaaa.svg)](code_of_conduct.md)
+![CodeRabbit Pull Request Reviews](https://img.shields.io/coderabbit/prs/github/RasaHQ/rasa-helm-charts?utm_source=oss&utm_medium=github&utm_campaign=RasaHQ%2Frasa-helm-charts&labelColor=171717&color=FF570A&link=https%3A%2F%2Fcoderabbit.ai&label=CodeRabbit+Reviews)
 
 Rasa Studio and Rasa Pro, ready to launch on Kubernetes using [Kubernetes Helm](https://github.com/helm/helm).
 
@@ -35,8 +36,8 @@ helm install <your release name> oci://europe-west3-docker.pkg.dev/rasa-releases
 
 ### Prerequisites
 
-- Kubernetes 1.30+
-- Helm 3.0.0+
+- Kubernetes 1.30+ (Studio requires 1.31+)
+- Helm 3.0.0+ (Studio requires 3.10+)
 
 ### Setup a Kubernetes Cluster
 

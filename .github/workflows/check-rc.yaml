@@ -49,6 +49,9 @@ jobs:
     if: ${{ !contains(github.event.pull_request.labels.*.name, 'automated') && needs.detect-charts.outputs.charts != '[]' }}
     needs: detect-charts
     runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+      pull-requests: read
     strategy:
       matrix:
         chart: ${{ fromJson(needs.detect-charts.outputs.charts) }}
@@ -57,10 +60,20 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      # In a GitHub stack, github.base_ref is the stack's base, not this pull request's.
+      - name: Read the pull request's own base branch
+        id: base
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ref=$(gh api "repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}" --jq .base.ref)
+          test -n "$ref"
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
+
       - name: Check if release candidate
         uses: ./.github/actions/check-chart-rc
         with:
           chart-path: charts/${{ matrix.chart }}
           # -rc is required on release branches and forbidden on main.
-          fail-if-rc: ${{ github.base_ref == 'main' }}
-          fail-if-not-rc: ${{ startsWith(github.base_ref, 'release/') }}
+          fail-if-rc: ${{ steps.base.outputs.ref == 'main' }}
+          fail-if-not-rc: ${{ startsWith(steps.base.outputs.ref, 'release/') }}

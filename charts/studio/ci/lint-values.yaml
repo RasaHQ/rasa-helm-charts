@@ -1,0 +1,14 @@
+# Minimum values for linting. charts/studio has no default database host — the
+# chart cannot be installed without one, so the schema rejects an unset value.
+# The Studio app and the Rasa Pro ingress fail the render without a host, so
+# both hosts are supplied too. `helm lint`/`ct lint` render against defaults, so
+# they need this file supplied.
+config:
+  database:
+    host: "postgres.example.com"
+app:
+  ingress:
+    hostName: "studio.example.com"
+rasaPro:
+  ingress:
+    hostName: "models.example.com"

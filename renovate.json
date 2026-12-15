@@ -114,11 +114,12 @@
       "dependencyDashboardApproval": true
     },
     {
-      "description": "Rasa Pro appVersion of the rasa chart. Listed after the custom.regex rules above so it overrides their grouping and 'ci' scope. Scoped by file because studio pins the same image: without matchFileNames both charts' updates share one package name and land in one PR, but each chart needs its own PR for its own Chart.yaml version bump.",
+      "description": "Rasa Pro appVersion of the rasa chart. Listed after the custom.regex rules above so it overrides their grouping, 'ci' scope and dashboard approval: an app major opens its own PR instead of waiting on the dashboard. Scoped by file because studio pins the same image: without matchFileNames both charts' updates share one package name and land in one PR, but each chart needs its own PR for its own Chart.yaml version bump.",
       "matchPackageNames": [
         "europe-west3-docker.pkg.dev/rasa-releases/rasa-pro/rasa-pro"
       ],
       "groupName": "rasa-pro appVersion",
+      "dependencyDashboardApproval": false,
       "semanticCommitType": "chore",
       "semanticCommitScope": "rasa",
       "allowedVersions": "<10.0.0",
@@ -138,6 +139,7 @@
         "europe-west3-docker.pkg.dev/rasa-releases/rasa-pro/rasa-pro"
       ],
       "groupName": "studio rasa-pro image",
+      "dependencyDashboardApproval": false,
       "semanticCommitType": "chore",
       "semanticCommitScope": "studio",
       "allowedVersions": "<10.0.0",
@@ -151,6 +153,7 @@
         "europe-west3-docker.pkg.dev/rasa-releases/studio/studio"
       ],
       "groupName": "studio appVersion",
+      "dependencyDashboardApproval": false,
       "semanticCommitType": "chore",
       "semanticCommitScope": "studio",
       "allowedVersions": "<10.0.0",

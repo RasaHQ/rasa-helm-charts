@@ -841,11 +841,11 @@ rasaPro:
   replicaCount: 1
 
   image:
-    # -- The combined service needs the full Rasa Pro image. The lite image does
-    # not ship the Copilot docs index yet.
+    # -- Rasa Pro image repository. The image must contain
+    # `rasa.combined_builder_service`.
     repository: europe-west3-docker.pkg.dev/rasa-releases/rasa-pro/rasa-pro
     # -- Rasa Pro image tag.
-    tag: "3.23.0rc1"
+    tag: "3.23.0-mantle-lite"
     pullPolicy: IfNotPresent
 
   # -- Rasa Pro licence, exposed as `RASA_LICENSE`.

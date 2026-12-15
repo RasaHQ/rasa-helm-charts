@@ -359,8 +359,7 @@ and evaluate agents. They are served by the same combined builder service as
 > such an image, keep `rasaPro.ingress.enabled=false` (the default).
 
 - **Image.** The combined service needs a Rasa Pro image that contains
-  `rasa.combined_builder_service`, and it must be the full image
-  (`rasa-pro/rasa-pro`). The lite image does not ship the Copilot docs index yet.
+  `rasa.combined_builder_service`. The default is `3.23.0-mantle-lite`.
 - **A host is needed.** With the Rasa Pro ingress enabled, the render fails
   unless `global.ingressHost` or `rasaPro.ingress.hostName` is set.
 - **No catch-all path.** Never add `/` to the model service ingress. The
@@ -1182,8 +1181,8 @@ deletes the 2.x Rasa Pro volume.
 | rasaPro.extraVolumeMounts | list | Extra volumeMounts for the `rasa-pro` container, appended after the chart-owned ones. | `[]` |
 | rasaPro.extraVolumes | list | Extra pod volumes, rendered verbatim after the chart-owned ones. | `[]` |
 | rasaPro.image.pullPolicy | string |  | `"IfNotPresent"` |
-| rasaPro.image.repository | string | The combined service needs the full Rasa Pro image. The lite image does not ship the Copilot docs index yet. | `"europe-west3-docker.pkg.dev/rasa-releases/rasa-pro/rasa-pro"` |
-| rasaPro.image.tag | string | Rasa Pro image tag. | `"3.23.0rc1"` |
+| rasaPro.image.repository | string | Rasa Pro image repository. The image must contain `rasa.combined_builder_service`. | `"europe-west3-docker.pkg.dev/rasa-releases/rasa-pro/rasa-pro"` |
+| rasaPro.image.tag | string | Rasa Pro image tag. | `"3.23.0-mantle-lite"` |
 | rasaPro.ingress.className | string | Ingress class. Falls back to `global.ingressClassName`. | `""` |
 | rasaPro.ingress.enabled | bool | Route `/modelservice` and `/builderservice` to Rasa Pro from outside the cluster. Off by default: Studio 2.0.0.dev14 and later reach Rasa Pro through the app's `/api/rasa` proxy and the in-cluster service. Turn it on only for direct access. From Rasa Pro 3.23.0rc1 the builder routes require a Studio-issued token; older images have no builder login check. | `false` |
 | rasaPro.ingress.extraAnnotations | object | Annotations merged over `global.ingressAnnotations` (these win on conflict). | `{}` |

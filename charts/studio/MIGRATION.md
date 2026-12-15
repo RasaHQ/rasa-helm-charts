@@ -317,7 +317,7 @@ the schema, so `networkPolicy: null` is rejected at install time.
 | Browser URLs use `https://` by default | See [step 3](#3-set-the-host-and-the-url-scheme). In-cluster calls stay `http://`. |
 | The image tag follows the chart | `tag` is empty and uses the chart's `appVersion`, so a chart upgrade also upgrades Studio. Set `tag` to pin. |
 | The Rasa Pro Ingress is off by default | The browser reaches Rasa Pro through the app's `/api/rasa` proxy. Turn `rasaPro.ingress.enabled` on only for direct access from outside the cluster. |
-| Rasa Pro runs the combined builder service | Rasa Pro `3.23.0rc1` or later (the default), full image, not lite. From `3.23.0rc1` the builder routes need a Studio-issued token; older images have no login check on them. Expect about 2 GB of memory at rest. |
+| Rasa Pro runs the combined builder service | Rasa Pro `3.23.0rc1` or later (default: `3.23.0-mantle-lite`). From `3.23.0rc1` the builder routes need a Studio-issued token; older images have no login check on them. Expect about 2 GB of memory at rest. |
 | Rasa Pro has a startup probe | `/modelservice/health`, every 10 s, up to 30 failures (5 minutes to start). |
 | One Rasa Pro replica | No HPA, PodDisruptionBudget or topology spread. |
 | Network policies cover Rasa Pro | With `networkPolicy.enabled`, Rasa Pro egress is limited to `egressPorts`, and it needs 443 for LLM providers and licence checks. The chart allows app ↔ Rasa Pro traffic itself; remove any port 4000 or Rasa Pro entries you added for that. |

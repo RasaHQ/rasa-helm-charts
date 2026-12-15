@@ -359,8 +359,7 @@ and evaluate agents. They are served by the same combined builder service as
 > such an image, keep `rasaPro.ingress.enabled=false` (the default).
 
 - **Image.** The combined service needs a Rasa Pro image that contains
-  `rasa.combined_builder_service`, and it must be the full image
-  (`rasa-pro/rasa-pro`). The lite image does not ship the Copilot docs index yet.
+  `rasa.combined_builder_service`. The default is `3.23.0-mantle-lite`.
 - **A host is needed.** With the Rasa Pro ingress enabled, the render fails
   unless `global.ingressHost` or `rasaPro.ingress.hostName` is set.
 - **No catch-all path.** Never add `/` to the model service ingress. The

@@ -281,11 +281,11 @@ readinessProbe:
 # -- Container lifecycle hooks (postStart / preStop).
 lifecycle: {}
   # preStop:
-  #   exec:
-  #     command: ["/bin/sh", "-c", "sleep 10"]
+  #   sleep:
+  #     seconds: 10
   # postStart:
   #   exec:
-  #     command: ["/bin/sh", "-c", "echo started"]
+  #     command: ["python", "-c", "print('started')"]
 
 # Configure the ingress resource that allows you to access the deployment installation.
 ## ref: http://kubernetes.io/docs/user-guide/ingress/

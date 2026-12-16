@@ -212,6 +212,7 @@ required. Setting one to `null` to switch it off fails at install time with
 | Network policies cover only this release | They used to select every pod in the namespace. With `networkPolicy.enabled`, also set `dnsNamespace`, `egressPorts` and `allowIngressFrom` (see [Network Policies](README.md#network-policies)). |
 | `ingress.hosts` is empty by default | Add a host when you enable the ingress, or the render fails. |
 | The image tag follows the chart | `image.tag` is empty by default and uses the chart's `appVersion`, so a chart upgrade also upgrades Rasa Pro. Set `image.tag` to pin a version. |
+| The default image has no shell | The default image has no `sh`, `bash` or `curl`. Change any probe or lifecycle hook carried over from 2.x that calls them: the [README](README.md#configuring-the-readiness-probe) has Python versions. To keep them unchanged, set `image.tag: "3.23.0"`, the full image. |
 | Restricted Pod Security Standard by default | Containers run as non-root, with no privilege escalation and no capabilities. A custom image must declare a numeric non-root `USER`, or it fails with `CreateContainerConfigError`. To opt out, set `containerSecurityContext.runAsNonRoot: false`. |
 | No Kubernetes API token in the pod | `automountServiceAccountToken` is `false`. Set it to `true` only for a sidecar that calls the Kubernetes API. |
 | The container port follows `rasa.port` | `service.targetPort` is empty by default. Set it only for a different or named port. |

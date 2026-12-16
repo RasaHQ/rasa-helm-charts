@@ -2,7 +2,7 @@
 
 A Rasa Pro Helm chart for Kubernetes
 
-![Version: 3.0.0](https://img.shields.io/badge/Version-3.0.0-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: 3.23.0-mantle-lite](https://img.shields.io/badge/AppVersion-3.23.0--mantle--lite-informational?style=flat-square)
+![Version: 3.0.1](https://img.shields.io/badge/Version-3.0.1-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: 3.23.0-mantle-lite](https://img.shields.io/badge/AppVersion-3.23.0--mantle--lite-informational?style=flat-square)
 
 ## Prerequisites
 
@@ -84,7 +84,7 @@ You can install the chart from either the OCI registry or the GitHub Helm reposi
 To install the chart with the release name `my-release`:
 
 ```console
-helm install my-release oci://europe-west3-docker.pkg.dev/rasa-releases/helm-charts/rasa --version 3.0.0
+helm install my-release oci://europe-west3-docker.pkg.dev/rasa-releases/helm-charts/rasa --version 3.0.1
 ```
 
 ### Option 2: Install from GitHub Helm Repository
@@ -99,7 +99,7 @@ helm repo update
 Then install the chart:
 
 ```console
-helm install my-release rasa/rasa --version 3.0.0
+helm install my-release rasa/rasa --version 3.0.1
 ```
 
 ## Upgrading the Chart
@@ -325,16 +325,22 @@ readinessProbe:
 
 **With `authToken` configured:**
 
-When `AUTH_TOKEN` is set, the `/status` endpoint requires authentication. Use an `exec` probe that reads the token from the environment variable:
+When `AUTH_TOKEN` is set, the `/status` endpoint requires authentication. Use an `exec` probe that reads the token from the environment variable. It runs Python because the default image has no shell or `curl`:
 
 ```yaml
 readinessProbe:
   httpGet: null
   exec:
     command:
-      - /bin/sh
+      - python
       - -c
-      - "curl -f http://localhost:5005/status?token=${AUTH_TOKEN}"
+      - |
+        import os, sys
+        from http.client import HTTPConnection
+        from urllib.parse import quote
+        conn = HTTPConnection("localhost", 5005, timeout=4)
+        conn.request("GET", "/status?token=" + quote(os.environ["AUTH_TOKEN"], safe=""))
+        sys.exit(conn.getresponse().status >= 400)
   initialDelaySeconds: 15
   periodSeconds: 15
   successThreshold: 1
@@ -346,7 +352,7 @@ readinessProbe:
 
 `/status` returns `401` and there is no way to satisfy it from a probe — a JWT would have to be minted and signed per request. Leave readiness on `/` (or `/version`) and rely on liveness plus your own monitoring for model readiness.
 
-> **Note:** The `AUTH_TOKEN` environment variable is automatically injected by the chart from the secret referenced in `rasa.authToken`. Setting `httpGet: null` removes the default value set by the chart — this is required when switching from an `httpGet` probe to an `exec` probe, otherwise both will be rendered and Kubernetes will reject the manifest. Update the port in the `curl` command if you have changed `rasa.port` from its default.
+> **Note:** The `AUTH_TOKEN` environment variable is automatically injected by the chart from the secret referenced in `rasa.authToken`. Setting `httpGet: null` removes the default value set by the chart — this is required when switching from an `httpGet` probe to an `exec` probe, otherwise both will be rendered and Kubernetes will reject the manifest. Update the port in the Python command if you have changed `rasa.port` from its default.
 
 ### Graceful Shutdown and Lifecycle Hooks
 
@@ -368,7 +374,7 @@ The native `sleep` handler needs no shell or `sleep` binary in the image, which 
 lifecycle:
   preStop:
     exec:
-      command: ["/bin/sh", "-c", "sleep 10"]
+      command: ["python", "-c", "import time; time.sleep(10)"]
 ```
 
 Two rules of thumb when picking values:
@@ -384,7 +390,7 @@ The `lifecycle` block is passed through verbatim, so any hook handler Kubernetes
 lifecycle:
   postStart:
     exec:
-      command: ["/bin/sh", "-c", "echo rasa pro starting"]
+      command: ["python", "-c", "print('rasa pro starting')"]
 ```
 
 > **Note:** The hook applies to the component's main container only. Containers you supply through `initContainers` or `extraContainers` can carry their own `lifecycle` block directly.
@@ -425,7 +431,7 @@ See the [integrations.yml reference](https://mantle.rasa.com/reference/integrati
 
 ```console
 helm install my-release oci://europe-west3-docker.pkg.dev/rasa-releases/helm-charts/rasa \
-  --version 3.0.0 \
+  --version 3.0.1 \
   --set-file rasa.integrationsRaw=./integrations.yml
 ```
 
@@ -436,7 +442,7 @@ spec:
   sources:
     - repoURL: https://github.com/RasaHQ/rasa-helm-charts
       chart: rasa
-      targetRevision: 3.0.0
+      targetRevision: 3.0.1
       helm:
         fileParameters:
           - name: rasa.integrationsRaw

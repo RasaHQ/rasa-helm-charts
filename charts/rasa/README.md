@@ -325,7 +325,7 @@ readinessProbe:
 
 **With `authToken` configured:**
 
-When `AUTH_TOKEN` is set, the `/status` endpoint requires authentication. Use an `exec` probe that reads the token from the environment variable. It runs Python because the default image has no shell or `curl`:
+When `AUTH_TOKEN` is set, the `/status` endpoint requires authentication. Use an `exec` probe that reads the token from the environment variable. It runs Python, which works on both the default image and the full image. The default image has no shell or `curl`.
 
 ```yaml
 readinessProbe:

@@ -58,8 +58,8 @@ spec:
           imagePullPolicy: {{ .Values.eventIngestion.image.pullPolicy }}
           resources:
             {{- toYaml .Values.eventIngestion.resources | nindent 12 }}
-          volumeMounts:
           {{- if .Values.eventIngestion.volumeMounts }}
+          volumeMounts:
             {{- toYaml .Values.eventIngestion.volumeMounts | nindent 12 }}
           {{- end }}
           env:
@@ -77,8 +77,8 @@ spec:
         {{- toYaml .Values.eventIngestion.extraContainers | nindent 8 }}
       {{- end }}
       {{- include "studio.eventIngestion.scheduling" . | nindent 6 }}
-      volumes:
       {{- if .Values.eventIngestion.volumes }}
+      volumes:
         {{- toYaml .Values.eventIngestion.volumes | nindent 8 }}
       {{- end }}
 {{- end }}

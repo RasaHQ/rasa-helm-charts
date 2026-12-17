@@ -195,7 +195,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        helm: ["v3.22.0", "v4.3.0"]
+        helm: ["v3.22.2", "v4.3.3"]
 
     steps:
       - name: Checkout repository

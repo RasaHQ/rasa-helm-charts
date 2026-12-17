@@ -283,7 +283,7 @@ Commit messages follow [Conventional Commits](https://www.conventionalcommits.or
 
 ### Security Scanning
 
-- CI renders every chart, then scans the manifests with kube-linter (`.kube-linter.yaml`) and Kyverno (`.github/policies/restricted-pss.yaml`)
+- CI renders every chart, then scans the manifests with kube-linter (`.kube-linter.yaml`) and Kyverno (`.github/policies/pod-security/`, upstream policies copied unchanged)
 - Fix all findings before merging
 
 ### Chart Testing

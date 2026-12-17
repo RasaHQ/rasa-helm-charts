@@ -61,9 +61,9 @@ jobs:
           fi
 
       - name: Set up Helm
-        uses: azure/setup-helm@9bc31f4ebc9c6b171d7bfbaa5d006ae7abdb4310 # v5.0.1
+        uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
         with:
-          version: v3.22.0
+          version: v3.22.2
 
       # Resolve the most recent tag per chart to scope the changelog range
       - name: Get previous chart tags
@@ -119,7 +119,7 @@ jobs:
 
       # Package charts, upload to Releases, and write charts/index.yaml to ci/helm-index
       - name: Run chart-releaser (packages + index → ${PAGES_BRANCH})
-        uses: helm/chart-releaser-action@cae68fefc6b5f367a0275617c9f83181ba54714f # v1.7.0
+        uses: helm/chart-releaser-action@92c6b97fa9f664492a2592e0d1d80bc6bf378957 # v1.9.0
         with:
           charts_dir: charts
           config: .cr.yaml
@@ -144,7 +144,7 @@ jobs:
       # Open/update a PR into main with only charts/index.yaml
       - name: Create PR for index.yaml
         if: steps.fetch_index.outputs.no_index != 'true'
-        uses: peter-evans/create-pull-request@5f6978faf089d4d20b00c7766989d076bb2fc7f1 # v8.1.1
+        uses: peter-evans/create-pull-request@197560e40247a4a511e4a792e6dbcfbcabd37b03 # v8.1.4
         with:
           token: ${{ secrets.CHART_RELEASER_PAT }}
           commit-message: "chore(helm): update ${INDEX_PATH}"

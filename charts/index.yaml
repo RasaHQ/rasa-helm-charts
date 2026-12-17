@@ -817,6 +817,28 @@ entries:
   studio:
   - apiVersion: v2
     appVersion: 2.0.0
+    created: "2026-12-17T09:31:27.620095488Z"
+    description: A Rasa Studio Helm chart for Kubernetes
+    digest: db5032699fd0bcabf6929c79b7824c6fc50174c34cb5216849db1ace0fa1afaf
+    home: https://helm.rasa.com
+    keywords:
+    - Kubernetes
+    - Studio
+    - CALM
+    kubeVersion: '>=1.31.0-0'
+    maintainers:
+    - email: support@rasa.com
+      name: Rasa Infrastructure and Security Team
+      url: https://github.com/RasaHQ/rasa-helm-charts
+    name: studio
+    sources:
+    - https://github.com/RasaHQ/rasa-helm-charts/tree/main/charts/studio
+    type: application
+    urls:
+    - https://github.com/RasaHQ/rasa-helm-charts/releases/download/studio-3.0.1/studio-3.0.1.tgz
+    version: 3.0.1
+  - apiVersion: v2
+    appVersion: 2.0.0
     created: "2026-12-15T16:37:01.643624082Z"
     description: A Rasa Studio Helm chart for Kubernetes
     digest: b4917b21bf11f67fed7ba0fee80a7ff1e95f5ff481617415fe62e9efc7d5df7b
@@ -1248,4 +1270,4 @@ entries:
     urls:
     - https://github.com/RasaHQ/rasa-helm-charts/releases/download/studio-2.1.9/studio-2.1.9.tgz
     version: 2.1.9
-generated: "2026-12-16T10:26:34.576864294Z"
+generated: "2026-12-17T09:31:27.620201668Z"

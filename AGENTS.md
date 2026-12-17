@@ -14,7 +14,7 @@ For user-facing documentation, see [README.md](README.md). For contribution guid
 ## Prerequisites
 
 - Kubernetes 1.31+ (op-kits: 1.23+)
-- Helm 3.10+ or Helm 4 (CI uses 3.22.0 and 4.3.0)
+- Helm 3.10+ or Helm 4 (CI uses 3.22.2 and 4.3.3)
 - Python 3 (for pre-commit hooks)
 - [pre-commit](https://pre-commit.com/) tool
 - [helm-docs](https://github.com/norwoodj/helm-docs) tool
@@ -165,12 +165,12 @@ Studio nests workloads under `templates/studio/{app,event-ingestion,rasa-pro}/` 
 
 ## Helm 4 Compatibility
 
-Charts must lint under **both Helm 3 and Helm 4** (CI: Helm 3.22.0 via `ct lint`, Helm 4.3.0 via `helm lint --strict`):
+Charts must lint under **both Helm 3 and Helm 4** (CI: Helm 3.22.2 via `ct lint`, Helm 4.3.3 via `helm lint --strict`):
 
 - **Never mutate `.Values`** — Helm 4 makes them read-only; use a local `deepCopy`/`merge` dict
 - **Don't branch on `.Capabilities.KubeVersion` for API versions** — hardcode `networking.k8s.io/v1`
 - Prefer `deepCopy` over `toYaml | fromYaml` when copying values maps
-- OCI release action is still Helm 3.22.0; `helm registry login` takes a domain only in Helm 4
+- OCI release action is still Helm 3.22.2; `helm registry login` takes a domain only in Helm 4
 
 ## Testing Instructions
 

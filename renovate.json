@@ -79,6 +79,16 @@
       ]
     },
     {
+      "description": "Hold CI Python at 3.14. charts/studio/ci/requirements.txt hash-pins PyYAML wheels for CPython 3.14 only, so on 3.15 pip builds PyYAML from the sdist and fetches its build tools without hash checks. Adding 3.15 hashes changes a file under charts/studio, which needs a studio release, so it waits for the next real studio change: add the cp315 wheel hashes there and remove this rule.",
+      "matchManagers": [
+        "github-actions"
+      ],
+      "matchDepNames": [
+        "python"
+      ],
+      "allowedVersions": "<3.15.0"
+    },
+    {
       "description": "Tool versions passed as action inputs (helm, git-cliff, python) are plain version strings, not action refs. Digest pinning is meaningless for them and produces bogus 'pin dependencies' PRs.",
       "matchManagers": [
         "github-actions"

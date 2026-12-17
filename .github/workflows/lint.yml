@@ -235,7 +235,7 @@ jobs:
         uses: kyverno/action-install-cli@fcee92fca5c883169ef9927acf543e0b5fc58289 # v0.2.0
         with:
           # renovate: datasource=github-releases depName=kyverno/kyverno
-          release: v1.19.1
+          release: v1.20.0
 
       - name: Render every case for this chart
         run: .github/scripts/render-all.sh rendered ${{ matrix.charts }}

@@ -12,7 +12,7 @@ Keycloak with Better Auth at `/api/auth/*`, and renders Rasa Pro itself under th
   run. Upgrade the cluster first, or stay on chart 2.x. The supported Helm
   versions are listed under [Prerequisites](README.md#prerequisites).
 - **Studio 2.0.0 or later.** The chart runs the unified `studio` image, and its
-  tag follows the chart's `appVersion` unless you set `tag`.
+  tag is `<appVersion>-latest` unless you set `tag`.
 - **Back up the Studio database.** The upgrade runs schema migrations, and
   `helm rollback` does not undo them.
 - **Plan a short downtime.** Step 6 deletes the old Ingresses. Studio is
@@ -315,7 +315,7 @@ the schema, so `networkPolicy: null` is rejected at install time.
 | Studio no longer reads `KAFKA_CUSTOM_SSL` | Remove it from `eventIngestion.env`. A file in `KAFKA_CA_FILE`, `KAFKA_CERT_FILE` or `KAFKA_KEY_FILE` turns TLS on. Without certificate files, set `KAFKA_ENABLE_SSL` to `"true"`. |
 | `config.database.host` has no default | Set it. An empty value is rejected at install time. |
 | Browser URLs use `https://` by default | See [step 3](#3-set-the-host-and-the-url-scheme). In-cluster calls stay `http://`. |
-| The image tag follows the chart | `tag` is empty and uses the chart's `appVersion`, so a chart upgrade also upgrades Studio. Set `tag` to pin. |
+| The image tag follows the chart | `tag` is empty and uses `<appVersion>-latest`, so a chart upgrade also upgrades Studio. Rasa rebuilds this tag each day with base image patches. Set `tag` to an exact version, such as `2.0.0`, to pin. |
 | The Rasa Pro Ingress is off by default | The browser reaches Rasa Pro through the app's `/api/rasa` proxy. Turn `rasaPro.ingress.enabled` on only for direct access from outside the cluster. |
 | Rasa Pro runs the combined builder service | Rasa Pro `3.23.0rc1` or later (default: `3.23.0-mantle-lite`). From `3.23.0rc1` the builder routes need a Studio-issued token; older images have no login check on them. Expect about 2 GB of memory at rest. |
 | Rasa Pro has a startup probe | `/modelservice/health`, every 10 s, up to 30 failures (5 minutes to start). |

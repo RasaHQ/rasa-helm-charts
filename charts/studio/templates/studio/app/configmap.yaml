@@ -19,5 +19,6 @@ data:
     {{- if hasKey (.Values.app.webClient.config | default dict) "CURRENT_VERSION_NUMBER" }}
     window.CURRENT_VERSION_NUMBER = {{ .Values.app.webClient.config.CURRENT_VERSION_NUMBER | quote | trim }};
     {{- else }}
+    {{- /* The version the web client shows, not an image tag: no `-latest` suffix. */}}
     window.CURRENT_VERSION_NUMBER = {{ .Values.tag | default .Chart.AppVersion | quote | trim }};
     {{- end }}

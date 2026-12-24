@@ -2,7 +2,7 @@
 
 A Rasa Studio Helm chart for Kubernetes
 
-![Version: 3.0.1](https://img.shields.io/badge/Version-3.0.1-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: 2.0.0](https://img.shields.io/badge/AppVersion-2.0.0-informational?style=flat-square)
+![Version: 3.0.2](https://img.shields.io/badge/Version-3.0.2-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: 2.0.0](https://img.shields.io/badge/AppVersion-2.0.0-informational?style=flat-square)
 
 ## Architecture
 
@@ -72,7 +72,7 @@ You can install the chart from either the OCI registry or the GitHub Helm reposi
 To install the chart with the release name `my-release`:
 
 ```console
-$ helm install my-release oci://europe-west3-docker.pkg.dev/rasa-releases/helm-charts/studio --version 3.0.1
+$ helm install my-release oci://europe-west3-docker.pkg.dev/rasa-releases/helm-charts/studio --version 3.0.2
 ```
 
 ### Option 2: Install from GitHub Helm Repository
@@ -87,7 +87,7 @@ $ helm repo update
 Then install the chart:
 
 ```console
-$ helm install my-release rasa/studio --version 3.0.1
+$ helm install my-release rasa/studio --version 3.0.2
 ```
 
 ## Quick Start
@@ -139,13 +139,13 @@ You can pull the chart from either source:
 ### From OCI Registry:
 
 ```console
-$ helm pull oci://europe-west3-docker.pkg.dev/rasa-releases/helm-charts/studio --version 3.0.1
+$ helm pull oci://europe-west3-docker.pkg.dev/rasa-releases/helm-charts/studio --version 3.0.2
 ```
 
 ### From GitHub Helm Repository:
 
 ```console
-$ helm pull rasa/studio --version 3.0.1
+$ helm pull rasa/studio --version 3.0.2
 ```
 
 ## General Configuration
@@ -1235,4 +1235,4 @@ deletes the 2.x Rasa Pro volume.
 | rasaPro.terminationGracePeriodSeconds | int |  | `30` |
 | rasaPro.tolerations | list | Tolerations for the Rasa Pro pod. Empty falls back to `config.tolerations`; set, it replaces it (no merge). | `[]` |
 | repository | string | Image repository for Studio. | `"europe-west3-docker.pkg.dev/rasa-releases/studio/"` |
-| tag | string | Overrides the image tag for all Studio images (unified studio image; Studio ≥ 2.0.0). Empty (default) uses the chart's appVersion. Set an exact, immutable tag to pin deployments independently of chart upgrades. | `""` |
+| tag | string | Image tag for all Studio images (unified studio image; Studio ≥ 2.0.0). Empty (default) uses `<appVersion>-latest`, for example `2.0.0-latest`. Rasa rebuilds that tag each day with the newest base image patches, so its content changes. To pin an exact image, set the plain version, for example `2.0.0`. It is used as written and gets no rebuilds. Only the default `repository` has the `-latest` tag. If you use another registry, such as Docker Hub or a mirror, copy the `-latest` tag there or set `tag`. | `""` |

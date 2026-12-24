@@ -144,13 +144,22 @@ annotations:
 
 
 {{/*
+Image tag for all Studio images. An explicit `tag` is used exactly as set. The
+default is `<appVersion>-latest`, the tag that gets the daily security rebuilds.
+The plain `<appVersion>` tag is never rebuilt.
+*/}}
+{{- define "studio.imageTag" -}}
+{{- .Values.tag | default (printf "%s-latest" .Chart.AppVersion) -}}
+{{- end -}}
+
+{{/*
 Return image repository with tag and image name for Studio App
 */}}
 {{- define "studio.app.image" -}}
 {{- if hasSuffix "/" .Values.repository -}}
-"{{ .Values.repository }}{{ .Values.app.image.name }}:{{ .Values.tag | default .Chart.AppVersion }}"
+"{{ .Values.repository }}{{ .Values.app.image.name }}:{{ include "studio.imageTag" . }}"
 {{- else -}}
-"{{ .Values.repository }}/{{ .Values.app.image.name }}:{{ .Values.tag | default .Chart.AppVersion }}"
+"{{ .Values.repository }}/{{ .Values.app.image.name }}:{{ include "studio.imageTag" . }}"
 {{- end -}}
 {{- end -}}
 
@@ -159,9 +168,9 @@ Return image repository with tag and image name for Studio App migration
 */}}
 {{- define "studio.migration.image" -}}
 {{- if hasSuffix "/" .Values.repository -}}
-"{{ .Values.repository }}{{ .Values.app.migration.image.name }}:{{ .Values.tag | default .Chart.AppVersion }}"
+"{{ .Values.repository }}{{ .Values.app.migration.image.name }}:{{ include "studio.imageTag" . }}"
 {{- else -}}
-"{{ .Values.repository }}/{{ .Values.app.migration.image.name }}:{{ .Values.tag | default .Chart.AppVersion }}"
+"{{ .Values.repository }}/{{ .Values.app.migration.image.name }}:{{ include "studio.imageTag" . }}"
 {{- end -}}
 {{- end -}}
 
@@ -170,9 +179,9 @@ Return image repository with tag and image name for Event Ingestion
 */}}
 {{- define "studio.eventIngestion.image" -}}
 {{- if hasSuffix "/" .Values.repository -}}
-"{{ .Values.repository }}{{ .Values.eventIngestion.image.name }}:{{ .Values.tag | default .Chart.AppVersion }}"
+"{{ .Values.repository }}{{ .Values.eventIngestion.image.name }}:{{ include "studio.imageTag" . }}"
 {{- else -}}
-"{{ .Values.repository }}/{{ .Values.eventIngestion.image.name }}:{{ .Values.tag | default .Chart.AppVersion }}"
+"{{ .Values.repository }}/{{ .Values.eventIngestion.image.name }}:{{ include "studio.imageTag" . }}"
 {{- end -}}
 {{- end -}}
 

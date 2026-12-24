@@ -13,9 +13,13 @@ imagePullSecrets: []
 
 # -- Image repository for Studio.
 repository: "europe-west3-docker.pkg.dev/rasa-releases/studio/"
-# -- Overrides the image tag for all Studio images (unified studio image;
-# Studio ≥ 2.0.0). Empty (default) uses the chart's appVersion. Set an exact,
-# immutable tag to pin deployments independently of chart upgrades.
+# -- Image tag for all Studio images (unified studio image; Studio ≥ 2.0.0).
+# Empty (default) uses `<appVersion>-latest`, for example `2.0.0-latest`. Rasa
+# rebuilds that tag each day with the newest base image patches, so its content
+# changes. To pin an exact image, set the plain version, for example `2.0.0`.
+# It is used as written and gets no rebuilds. Only the default `repository` has
+# the `-latest` tag. If you use another registry, such as Docker Hub or a mirror,
+# copy the `-latest` tag there or set `tag`.
 tag: ""
 
 # Global values shared by the Studio app and Rasa Pro ingresses.

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Render tests for the native Rasa Pro workload (rasaPro.*) and the secrets it shares with the app.
+"""Render tests for the native Rasa Pro workload (rasaPro.*), the secrets it shares with the app, and the Studio image tag.
 
 Run from anywhere: python3 charts/studio/ci/rasa-pro-test.py
 Needs `helm` on PATH and PyYAML.
@@ -84,6 +84,31 @@ def test_command_port_strategy():
     assert c["command"] == ["python", "-m", "rasa.combined_builder_service"], c["command"]
     assert c["ports"] == [{"name": "http", "containerPort": 8000, "protocol": "TCP"}], c["ports"]
     assert d["spec"]["strategy"]["type"] == "Recreate"
+
+
+def studio_images(docs):
+    """Images of the app, migration and event ingestion containers."""
+    images = {}
+    for d in docs:
+        if d["kind"] in ("Deployment", "Job") and d["metadata"]["name"] != NAME:
+            for c in d["spec"]["template"]["spec"]["containers"]:
+                images[f'{d["kind"]}/{d["metadata"]["name"]}'] = c["image"]
+    return images
+
+
+def test_studio_image_tag():
+    with open(os.path.join(CHART, "Chart.yaml")) as f:
+        app_version = yaml.safe_load(f)["appVersion"]
+    repository = "europe-west3-docker.pkg.dev/rasa-releases/studio/studio"
+    mode = 'eventIngestion.mode="separate"'
+    # The default is the tag that gets the daily security rebuilds. An explicit
+    # tag gets no suffix.
+    for set_json, tag in (([mode], f"{app_version}-latest"), ([mode, 'tag="2.0.0"'], "2.0.0")):
+        r, docs = render(*set_json)
+        assert r.returncode == 0, r.stderr
+        images = studio_images(docs)
+        assert len(images) == 3, images
+        assert set(images.values()) == {f"{repository}:{tag}"}, images
 
 
 def test_no_mcp_exposure():
